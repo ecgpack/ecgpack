@@ -17,7 +17,7 @@ usage_print() {
   echo "<machinename> is the name of the machine. Only a single value may be specified. It could be linux-generic (default), ubuntu-generic, irgetas, shabyt, etc."
   echo "<toolchainnames> are the names of the toolchains." 
   echo "<confignames> is the list of configurations that need to be built. Currently these could be debug or release. The default includes all configurations."
-  echo "<codenames> is the list of codes that need to be built. Currently these could be CG_0S,PG_0S,RG_0S,RG_1P,RG_2D,RG_2P,RG_0S-1P,RG_1P-2D,RG_1P-2P,RG_0S-2D,RG_0S-2P,RG_1P-1P,RG_2D-2D,RG_2P-2D,RG_2P-2P. The default includes all of these codes."
+  echo "<codenames> is the list of codes that need to be built. Currently these could be CG_0S,PG_0S,PG_1P,RG_0S,RG_1P,RG_2D,RG_2P,RG_0S-1P,RG_1P-2D,RG_1P-2P,RG_0S-2D,RG_0S-2P,RG_1P-1P,RG_2D-2D,RG_2P-2D,RG_2P-2P. The default includes all of these codes."
   echo "<nparticles> defines for how many particles each code must be build for. There is no default value. This argument must be present."
   echo "<precisions> is the kind parameter for real type. 8 corresponds to double precision (fp64), 10 corresponds to extended precision (fp80), 16 corresponds to quadruple precision. Different compilers/toolchain support different kinds. For example, Intel compilers supports only 8 and 16, while modern GNU compilers support 8, 10, and 16. The default value is 8."
   echo "<linalgnames> specifies which BLAS/LAPACK implementation to link against. Possible values are: netlib (default; non-optimized reference BLAS/LAPACK built from the bundled source), mkl (Intel Math Kernel Library), lblas (optimized BLAS/LAPACK exposed through the -lblas/-llapack symbolic links), openblas (OpenBLAS), and aocl (AMD AOCL-BLAS and AOCL-LAPACK). For precision=10 and precision=16 only netlib is available, so any other value is skipped because optimized BLAS/LAPACK is unavailable for these two precisions."
@@ -90,7 +90,7 @@ fi
 machine="linux-generic"
 toolchain="systemdefault"
 config="debug,release"
-code="CG_0S, PG_0S, RG_0S, RG_1P, RG_2D, RG_2P, RG_0S-1P, RG_1P-2D, RG_1P-2P, RG_0S-2D, RG_0S-2P, RG_1P-1P, RG_2D-2D, RG_2P-2D, RG_2P-2P"
+code="CG_0S, PG_0S, PG_1P, RG_0S, RG_1P, RG_2D, RG_2P, RG_0S-1P, RG_1P-2D, RG_1P-2P, RG_0S-2D, RG_0S-2P, RG_1P-1P, RG_2D-2D, RG_2P-2D, RG_2P-2P"
 nparticles=""
 precision="8"
 linalg="netlib"
@@ -151,7 +151,7 @@ done
 
 # Check if code is set properly
 for code_value in ${code_list[@]}; do
-  if [[ " CG_0S PG_0S RG_0S RG_1P RG_2D RG_2P RG_0S-1P RG_0S-2D RG_0S-2P RG_1P-1P RG_1P-2D RG_1P-2P RG_2D-2D RG_2P-2D RG_2P-2P " != *" $code_value "* ]]; then
+  if [[ " CG_0S PG_0S PG_1P RG_0S RG_1P RG_2D RG_2P RG_0S-1P RG_0S-2D RG_0S-2P RG_1P-1P RG_1P-2D RG_1P-2P RG_2D-2D RG_2P-2D RG_2P-2P " != *" $code_value "* ]]; then
     echo "ERROR, WRONG VALUE(S) OF ARGUMENT: code"
     usage_print
     exit 1
@@ -239,6 +239,7 @@ bindirname="bin"
 counter_attempted_builds=0
 counter_successful_builds=0
 counter_failed_builds=0
+build_status=0
 
 # Helper that prepares a toolchain: it loads the corresponding Lmod module(s)
 # (one or more, space-separated; skipped when <modules> is empty, e.g.
@@ -253,11 +254,11 @@ load_toolchain() {
   local fc_bin="$3" fc_path="$4" mpi_bin="$5" mpi_path="$6" hint
   if [ -n "$module_for_toolchain" ]; then
     hint="Check that module $module_for_toolchain is properly configured."
-    module load $module_for_toolchain
-    if module load $module_for_toolchain 2>&1 | grep -qi "error"; then
+    if ! module load $module_for_toolchain; then
       echo "Module $module_for_toolchain for toolchain $toolchain_value could not be loaded"
       echo "Either the machine argument you use is incorrect or the lmod configuration has been changed."
       echo "Skipping this toolchain."
+      build_status=1
       return 1
     fi
   else
@@ -267,12 +268,14 @@ load_toolchain() {
     echo "$fc_bin compiler matching toolchain $toolchain_value is not accessible."
     echo "$hint"
     echo "Skipping this toolchain."
+    build_status=1
     return 1
   fi
   if ! which "$mpi_bin" 2>&1 | grep -qi "$mpi_path"; then
     echo "$mpi_bin compiler matching toolchain $toolchain_value is not accessible."
     echo "$hint"
     echo "Skipping this toolchain."
+    build_status=1
     return 1
   fi
   return 0
@@ -405,6 +408,7 @@ for toolchain_value in ${toolchain_list[@]}; do
             if ! [ -f "${code_value}/src/wp_def_${precision_value}.f90" ]; then
               echo "ERROR, FILE ${code_value}/src/wp_def_${precision_value}.f90 DOES NOT EXIST"
               echo "Skipping this build."
+              build_status=1
               continue
             fi
             cd ${code_value}
@@ -424,17 +428,14 @@ for toolchain_value in ${toolchain_list[@]}; do
             if [[ -n "$cuda_arch" ]]; then
               make_args+=("CUDA_ARCH=${cuda_arch}")
             fi
-            make "${make_args[@]}"
-            # Check if the build was successful
-            if [ $? -eq 0 ]; then
+            if make "${make_args[@]}" && mkdir -p "../${binsubdirname}" &&
+               mv "${config_value}${openmp_builddir_suffix}/ecg" "../${binsubdirname}/${binaryfilename}"; then
               echo "═════════════════════ Build finished succesfully ══════════════════════"
-              # Copy the code to the bin directory
-              mkdir -p ../${binsubdirname}
-              mv ${config_value}${openmp_builddir_suffix}/ecg ../${binsubdirname}/${binaryfilename}
               counter_successful_builds=$((counter_successful_builds+1))
             else
               echo "════════════════════════════ Build failed ═════════════════════════════"
               counter_failed_builds=$((counter_failed_builds+1))
+              build_status=1
             fi
             # Restore the original file src/wp_def_${precision_value}.f90
             mv -f src/wp_def_temporary.f90 src/wp_def_${precision_value}.f90
@@ -454,4 +455,4 @@ echo "Total number of attempted builds:  " $counter_attempted_builds
 echo "Total number of successful builds: " $counter_successful_builds
 echo "Total number of failed builds:     " $counter_failed_builds
 
-exit 0
+exit "$build_status"

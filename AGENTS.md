@@ -75,7 +75,6 @@ Full details (machines, toolchains, precision and linear-algebra support, OpenMP
 
 - Run it from the repository root. Only `nparticles` (2 through 19) is required. Defaults: `machine=linux-generic`, `toolchain=systemdefault`, `config=debug,release`, `precision=8`, `linalg=netlib`, `openmp=no`, `gpu=no`, and every code `build.bash` knows. Every argument except `machine`, `gpu`, and `cuda_arch` accepts a comma-separated list.
 - Binaries go to `bin/[<machine>/]<toolchain>/<config>/<CODE>_N<nparticles>_P<precision>_<linalg>[_omp][_gpu]`. The `<machine>/` segment appears only for `puma`, `ocelote`, and `elgato`; the `<linalg>` suffix is always present.
-- `build.bash` does not know `PG_1P` yet (it rejects `code=PG_1P`); build that code with its Makefile.
 - Skipped or rejected combinations: `precision=10`/`16` build only `linalg=netlib`; `openmp=yes` applies only to `RG_0S`, `RG_1P`, `RG_2D`, and `RG_2P`; `gpu=yes` requires an `nvhpc-*` toolchain, `precision=8`, and one of `CG_0S`, `PG_0S`, `RG_0S`, `RG_1P`, `RG_2D`, `RG_2P`.
 - Machine profiles are hardcoded in both `build.bash` and the per-code Makefiles (adding one means editing both); toolchain names and module loading live only in `build.bash`.
 

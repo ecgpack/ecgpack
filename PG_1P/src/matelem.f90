@@ -553,8 +553,10 @@ CONTAINS
 
     ! Local variables
     INTEGER :: i, j, k, m, p, q, t, ii, jj, kk, indx, Msum, MMsum, M1, M2, M3, mko2, mlo2
-    INTEGER, PARAMETER :: VR(nv) = [((i, i = j, n), j = 1, n)]  ! row of vech element e
-    INTEGER, PARAMETER :: VC(nv) = [((j, i = j, n), j = 1, n)]  ! column of vech element e
+    ! NVHPC rejects the nested implied-DO constructors for this triangle.
+    ! Initialize the two index vectors once, on the first gradient call.
+    INTEGER, SAVE :: VR(nv), VC(nv)
+    LOGICAL, SAVE :: VechIndicesReady = .FALSE.
     INTEGER :: parti, partj
     INTEGER :: Rows(3), NumRows2, NumRows3  ! distinct rows of 1, parti, partj (no gradients)
     REAL(wp) :: mkml, mkpml, temp1, temp2, temp3, temp4, temp5, temp6
@@ -732,6 +734,18 @@ CONTAINS
     ! gradient terms dSk dSl
     !********************************************************
     IF (gradflag > 0) THEN
+
+      IF (.NOT. VechIndicesReady) THEN
+        e = 0
+        DO j = 1, n
+          DO i = j, n
+            e = e+1
+            VR(e) = i
+            VC(e) = j
+          ENDDO
+        ENDDO
+        VechIndicesReady = .TRUE.
+      ENDIF
 
       ! ALk=invAkl*Lk
       ALk = ZERO
