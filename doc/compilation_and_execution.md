@@ -193,6 +193,11 @@ legacy GPU table). The Makefiles default to `sm_70` for Shabyt/V100 and
 `cuda_arch=sm_XX` with `build.bash` to override the target. The loaded NVHPC
 version must support that target.
 
+The sample inputs `gpu_basis_generation_C_1Se-01` (`ECG_GPU`, `ECG_GPU_LA`),
+`gpu_method_I_Li_2Se-01` (`ECG_GPU_LA`), and `gpu_method_G_Be_1Se-01`
+(`ECG_GPU_EIG`) in `RG_0S/sample_input` run in under a minute on one GPU and
+include reference Slurm scripts `job.sbatch`.
+
 Run GPU calculations inside a Slurm allocation. For Shabyt, a one-rank V100
 job submitted from the directory containing `inout.txt` can use:
 
