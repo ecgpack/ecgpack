@@ -125,7 +125,7 @@ There is no general automated test suite. Validation is usually done by running 
 
 Sample inputs live under each code's `sample_input/` directory; every code provides worked examples. The example READMEs document the calculation, expected runtime, and reference values:
 
-- Energy-code cases are single directories containing `inout.txt`. Recurring case types include `basis_generation_*`, `expected_values_*`, `densities_*`, and `store_wavefunction_*`. `PG_0S` adds `basis_health_checking_*` (`SAVE_HS_R`), `linear_c_elimination_*` (`ELIM_LCFN`), `linear_depen_elimination_*` (`ELIM_LND1`), and `overlap_diagonalization_*` (`OVERLAP_D`).
+- Energy-code cases are single directories containing `inout.txt`. Recurring case types include `basis_generation_*`, `expected_values_*`, `densities_*`, and `store_wavefunction_*`. `PG_0S` adds `basis_health_checking_*` (`SAVE_HS_R`), `linear_c_elimination_*` (`ELIM_LCFN`), `linear_depen_elimination_*` (`ELIM_LND1`), and `overlap_diagonalization_*` (`OVERLAP_D`). `RG_0S` adds GPU cases `gpu_*`, which also hold a reference Slurm script `job.sbatch`.
 - Transition-dipole cases are named `transition_dipole_moment_*` and put a `README.md` in each case directory.
 - Fine-structure cases put instructions in their `initial_state_*/`, `final_state_*/`, and `matelem/` subdirectories rather than at case level. The `matelem/` directory holds both wave-function files and, except for `RG_0S-2D`, the coupling-selector `inp.txt`.
 - `RG_0S-1P` and `RG_1P-2D` additionally have an overview `sample_input/README.md`.

@@ -14,6 +14,8 @@ the reference values in that example's `README.md`.
 1. Choose a case: `ls <CODE>/sample_input/`. Read its `README.md` for the
    expected runtime and reference values. The `basis_generation_*` cases take
    a few seconds.
+   The `RG_0S` GPU cases `gpu_*` need a GPU build and a GPU node; run them
+   with their `job.sbatch` instead.
 
 2. From the repository root, run the helper script of this skill:
 
