@@ -55,6 +55,8 @@ CUDA_ARCH_shabyt = sm_70
 CUDA_ARCH_irgetas = sm_90
 CUDA_ARCH = $(or $(CUDA_ARCH_$(MACHINE)),sm_80)
 CUF_GPU = $(subst sm_,cc,$(CUDA_ARCH))
+# Registers per GPU thread. Keep 255: lower caps have silently produced wrong
+# 9-particle energies with NVHPC 25.9.
 CUF_MAXREG ?= 255
 
 # Enable OpenMP in the bundled qrlinalg BLAS kernels. This is opt-in so the

@@ -133,8 +133,9 @@ The optional `openmp` argument accepts `no` (serial, the default), `yes` (OpenMP
 
 This command creates `bin/systemdefault/release/RG_0S_N4_P8_netlib_omp` and `bin/systemdefault/release/RG_1P_N4_P8_netlib_omp`.
 
-For the four real-ECG energy codes, `gpu=yes` builds the CUDA Fortran backend with
-NVHPC and double precision. The default is `gpu=no`. CUDA binaries have a `_gpu`
+For `RG_0S`, `RG_1P`, `RG_2D`, and `RG_2P` (and `PG_0S` and `CG_0S`, see
+below), `gpu=yes` builds the CUDA Fortran backend with NVHPC and double
+precision. The default is `gpu=no`. CUDA binaries have a `_gpu`
 suffix so they can coexist with CPU binaries; the optional `cuda_arch` argument
 overrides the machine's Makefile default GPU target:
 
@@ -144,14 +145,38 @@ overrides the machine's Makefile default GPU target:
 
 This creates `bin/nvhpc-25.9/release/RG_0S_N5_P8_netlib_gpu` and the analogous
 binaries for the other three codes. CUDA-enabled binaries use the CPU at runtime
-unless `ECG_GPU=1` selects GPU matrix assembly or `ECG_GPU_EIG=1` also selects
-cuSOLVER for single-eigenpair method-G solves. Shabyt's V100 GPUs require
+unless `ECG_GPU=1` selects GPU matrix assembly or `ECG_GPU_EIG=1` selects
+cuSOLVER for single-eigenpair method-G solves (`ECG_GPU_EIG=1` switches on
+`ECG_GPU` as well). Shabyt's V100 GPUs require
 `sm_70`, which NVHPC 25.9 supports; NVHPC 26.5 does not support `sm_70`.
 
 CUDA-enabled binaries require a visible CUDA device even with `ECG_GPU=0`:
 mass and scaled-charge arrays use CUDA managed memory shared by the CPU and GPU
 matrix-element routines. Use a `gpu=no` build on machines without a CUDA device;
 gfortran builds retain ordinary host allocations.
+
+The run-time switches are environment variables that MPI process 0 reads at
+startup and passes to the others. A switch is on only when its value begins
+with `1`: `ECG_GPU=yes` or `ECG_GPU=true` leaves it off. The program reports
+the result at the top of its output:
+
+```text
+ ---------------- GPU backend ----------------
+   ME on GPU=T   batch=16384   determ=F
+   eig on GPU=F
+   method-I solve on GPU=T   check=F
+ ---------------------------------------------
+ gpu_init: rank 0 (node-local 0) -> device 0 NVIDIA H100 80GB HBM3
+```
+
+Each MPI process uses the GPU numbered (its rank among the processes on its
+node) modulo (the number of GPUs it sees), so with more processes than GPUs
+several processes share one GPU. Within one job, give each process its own
+GPU (`--gres=gpu:v100:2` with `--ntasks=2`, for example). `ECG_GPU_BATCH`
+(default 16384) is the largest number of basis-function pairs sent to the GPU
+in one call; lower it if the GPU runs out of memory while building the
+matrices. `ECG_GPU_EIG=1` pays off for bases larger
+than about 300 functions and has no effect on steps that use method `I` or `Q`.
 
 `ECG_GPU_LA=1` moves the method-`I` eigensolve (`GSEPIIS`: the LDLᵀ update of
 the factor and the inverse iterations) to the GPU as well, in `RG_0S`,
@@ -169,7 +194,8 @@ below `1e-15` per solve). `ECG_GPU_LA_CHECK=1` is for testing: it repeats
 every solve on the host, verifies the device copies, and prints the
 differences (`GPU-LA CHECK` lines), which makes the run much slower.
 
-`PG_0S` accepts `gpu=yes` too, with the same switches. Its GPU matrix elements
+`PG_0S` accepts `gpu=yes` too, with `ECG_GPU`, `ECG_GPU_EIG`, and
+`ECG_GPU_BATCH`; it has no `ECG_GPU_LA` (the program ignores it). Its GPU matrix elements
 agree with the CPU (the HD sample inputs reproduce the CPU energies; with
 `ECG_GPU=1` alone the basis-generation output is byte-identical), but for small
 systems they are slower than the CPU: `MatrixElementsOpt` sizes its work arrays
@@ -178,7 +204,8 @@ device heap allocations. `ECG_GPU_HEAP` sets that heap in bytes (default 1 GiB;
 CUDA's own default of 8 MB is far too small). `ECG_GPU_EIG=1` (cuSOLVER) is
 independent of this.
 
-`CG_0S` accepts `gpu=yes` too, with the same switches. Its backend mirrors the
+`CG_0S` accepts `gpu=yes` too, with `ECG_GPU`, `ECG_GPU_EIG`, and
+`ECG_GPU_BATCH`; it has no `ECG_GPU_LA` (the program ignores it). Its backend mirrors the
 `RG_0S` one with complex arithmetic: the matrix elements and their gradients
 are complex, so the kernels accumulate real and imaginary parts separately, and
 `ECG_GPU_EIG=1` solves the complex Hermitian method-G problem with cuSOLVER's
@@ -191,7 +218,10 @@ GPU model with `nvidia-smi` on a compute node, then look up its capability in
 legacy GPU table). The Makefiles default to `sm_70` for Shabyt/V100 and
 `sm_90` for Irgetas/H100; use `CUDA_ARCH=sm_XX` with `make` or
 `cuda_arch=sm_XX` with `build.bash` to override the target. The loaded NVHPC
-version must support that target.
+version must support that target. The Makefile variable `CUF_MAXREG`
+(255) caps the registers per GPU thread; keep it at 255, since lower values
+have produced wrong energies for 9-particle systems with NVHPC 25.9 without
+any error message.
 
 The sample inputs `gpu_basis_generation_C_1Se-01` (`ECG_GPU`, `ECG_GPU_LA`),
 `gpu_method_I_Li_2Se-01` (`ECG_GPU_LA`), and `gpu_method_G_Be_1Se-01`
@@ -202,7 +232,7 @@ Run GPU calculations inside a Slurm allocation. For Shabyt, a one-rank V100
 job submitted from the directory containing `inout.txt` can use:
 
 ```bash
-#!/bin/bash
+#!/bin/bash -l
 #SBATCH --partition=NVIDIA
 #SBATCH --gres=gpu:v100:1
 #SBATCH --nodes=1
@@ -213,13 +243,13 @@ module load NVHPC/25.9-CUDA-12.9.1
 export ECG_GPU=1
 # Optional for method G: export ECG_GPU_EIG=1
 # Optional for method I (one MPI process): export ECG_GPU_LA=1
-mpirun -np 1 /absolute/path/to/RG_0S_N5_P8_netlib_gpu
+mpirun --bind-to none -np 1 /absolute/path/to/RG_0S_N5_P8_netlib_gpu
 ```
 
 For Irgetas/H100, the corresponding request is:
 
 ```bash
-#!/bin/bash
+#!/bin/bash -l
 #SBATCH --account=hpcnc
 #SBATCH --partition=H100
 #SBATCH --qos=hpcnc-h100
@@ -232,11 +262,14 @@ module load NVHPC/26.5-CUDA-13.2.0
 export ECG_GPU=1
 # Optional for method G: export ECG_GPU_EIG=1
 # Optional for method I (one MPI process): export ECG_GPU_LA=1
-mpirun -np 1 /absolute/path/to/RG_0S_N5_P8_netlib_gpu
+mpirun --bind-to none -np 1 /absolute/path/to/RG_0S_N5_P8_netlib_gpu
 ```
 
 Submit either script with `sbatch run.sbatch`, adjusting the account, QoS,
-memory, time, and binary path for your allocation. The partition and `--gres`
+memory, time, and binary path for your allocation. The `-l` in the first line
+makes the job start a login shell, without which the `module` command is
+missing on Irgetas; `--bind-to none` is needed because the Open MPI of NVHPC
+cannot bind processes to cores inside a Slurm job. The partition and `--gres`
 request a GPU compute node; `CUDA_ARCH` only selects the build target and does
 not reserve a GPU. Never run calculations on the login node.
 
