@@ -221,10 +221,20 @@ MODULE globvars
   !================================================================
 
   ! Length of the Young-operator string
-  INTEGER, PARAMETER :: Glob_YOperatorStringLength = 255
+  INTEGER, PARAMETER :: Glob_YOperatorStrLen = 1023
 
-  ! Symbolic expression of the Young operator, read from input
-  CHARACTER(Glob_YOperatorStringLength) :: Glob_YOperatorString
+  ! Symbolic expression of the Young operator, exactly as it is given
+  ! in the SYMMETRY line of the input. It is never modified, so that the
+  ! program writes the expression to a file in the form it has read it.
+  CHARACTER(Glob_YOperatorStrLen) :: Glob_YOperatorString
+
+  ! Expanded form of the Young operator, into which module youngop
+  ! translates Glob_YOperatorString (the format is described there).
+  ! This is the string the program works with: a product of factors in
+  ! round brackets that holds pair permutations only (symmetrizers,
+  ! antisymmetrizers and multiplicity keywords are replaced with their
+  ! expansions), with each particle label taking a single character.
+  CHARACTER(Glob_YOperatorStrLen) :: Glob_YOperatorStrExp
 
 
   !================================================================
@@ -309,6 +319,10 @@ MODULE globvars
   ! Name of the input/output data file
   CHARACTER(Glob_FileNameLength) :: Glob_DataFileName = 'inout.txt'
   CHARACTER(Glob_FileNameLength) :: Glob_ErrMsgFileName = 'errormsg.txt'
+
+  ! Maximum length of a line in the header of the input file (and of
+  ! the string variables that hold the items read from it)
+  INTEGER, PARAMETER :: Glob_IOFileHeadMaxStrLen = 1023
 
 
   !================================================================

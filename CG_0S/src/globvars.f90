@@ -149,14 +149,30 @@ module globvars
   logical  ::  Glob_AttrScalParamSupplied=.false.
   logical  ::  Glob_ArePseudoParticleMassesTheSame = .true.
 
-!Glob_YOperatorStringLength defines the length of string
+!Glob_IOFileHeadMaxStrLen defines the maximum length of a line
+!in the header of the input file (and of the string variables
+!that hold the items read from it)
+  integer, parameter  ::  Glob_IOFileHeadMaxStrLen=1023
+
+!Glob_YOperatorStrLen defines the length of string
 !Glob_YOperatorString
-  integer, parameter  ::  Glob_YOperatorStringLength=255
+  integer, parameter  ::  Glob_YOperatorStrLen=1023
 
 !Glob_YOperatorString is a string that contains the symbolic
-!expression or the Young operator that is read from an
-!input/output file
-  character(Glob_YOperatorStringLength)  Glob_YOperatorString
+!expression of the Young operator exactly as it is given in the
+!SYMMETRY line of the input/output file. It is never modified, so that
+!the program writes the expression to a file in the same form in which
+!it has read it.
+  character(Glob_YOperatorStrLen)  Glob_YOperatorString
+
+!Glob_YOperatorStrExp is the expanded form of the Young operator, into
+!which module youngop translates Glob_YOperatorString (the format of
+!the expanded form is described there). This is the string that the
+!program works with. It is a product of factors in round brackets that
+!contains pair permutations only: the symmetrizers, antisymmetrizers
+!and multiplicity keywords are replaced with their expansions, and
+!each particle label takes a single character.
+  character(Glob_YOperatorStrLen)  Glob_YOperatorStrExp
 
 !Glob_LastEigvalTol is a variable that stores the accuracy
 !reached last time the eigenvalue problem solver was called.

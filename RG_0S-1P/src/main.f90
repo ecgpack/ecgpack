@@ -5,7 +5,7 @@ program main
 
 !Local variables
   integer        :: i,j
-  character(70)  :: ReadChar
+  character(Glob_IOFileHeadMaxStrLen)  :: ReadChar
   real(wp)    :: LineStrength
   real(wp)    :: OscillatorStrength
   real(wp)    :: DeltaE
@@ -28,8 +28,8 @@ program main
 
   if (Glob_ProcID==0) then
     write(*,*) ' '
-    write(*,*)'Symmetry L=0: ',Glob_YOperatorString0
-    write(*,*)'Symmetry L=1: ',Glob_YOperatorString1
+    write(*,*)'Symmetry L=0: ',trim(Glob_YOperatorString0)
+    write(*,*)'Symmetry L=1: ',trim(Glob_YOperatorString1)
   endif
 
   DeltaE = Glob_CurrEnergy0-Glob_CurrEnergy1

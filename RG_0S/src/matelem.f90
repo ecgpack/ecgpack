@@ -2,6 +2,7 @@ module matelem
 !Module matelem contains subroutines for computing
 !matrix elements with real L=0 Gaussians without normalization.
   use globvars
+  use youngop
   use misc
   implicit none
 
@@ -2252,10 +2253,10 @@ contains
     mySpatialYoung = spatialYoung
     do i = 1, maxLen
       if (mySpatialYoung(i:i) == 'P') then
-        read(mySpatialYoung(i + 1:i + 1), *) k
-        read(mySpatialYoung(i + 2:i + 2), *) j
-        write(mySpatialYoung(i + 1:i + 1), '(i1)') k - 1
-        write(mySpatialYoung(i + 2:i + 2), '(i1)') j - 1
+        k = YoungOpLabelToIndex(mySpatialYoung(i + 1:i + 1))
+        j = YoungOpLabelToIndex(mySpatialYoung(i + 2:i + 2))
+        mySpatialYoung(i + 1:i + 1) = YoungOpIndexToLabel(k - 1)
+        mySpatialYoung(i + 2:i + 2) = YoungOpIndexToLabel(j - 1)
       endif
     enddo
 

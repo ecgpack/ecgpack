@@ -1,6 +1,7 @@
 module workproc
 !This module contains basic work subroutines
   use matelem
+  use youngop
   implicit none
 
 contains
@@ -25,11 +26,14 @@ contains
     real(wp)    :: RepulsionScalingParam0,RepulsionScalingParam1
     real(wp)    :: AttractionScalingParam0,AttractionScalingParam1
     logical        :: AttrScalParamSupplied0,AttrScalParamSupplied1
-    integer        :: WorkInt(max(max(Glob_YOperatorStringLength,20),Glob_FileNameLength))
-    integer        :: WorkInt0(max(max(Glob_YOperatorStringLength,20),Glob_FileNameLength))
-    integer        :: WorkInt1(max(max(Glob_YOperatorStringLength,20),Glob_FileNameLength))
+    integer        :: WorkInt(max(max(Glob_YOperatorStrLen,20),Glob_FileNameLength))
+    integer        :: WorkInt0(max(max(Glob_YOperatorStrLen,20),Glob_FileNameLength))
+    integer        :: WorkInt1(max(max(Glob_YOperatorStrLen,20),Glob_FileNameLength))
     integer        :: i,j,k,l,Line0,Line1
-    character(70)  :: ReadChar
+    character(Glob_IOFileHeadMaxStrLen)  :: ReadChar
+    character(Glob_IOFileHeadMaxStrLen)  :: ReadLine
+    character(YoungOpErrMsgLen)  :: YOpErrMsg !Error message of the routines of module youngop
+    logical        :: YOpShorthand !.true. if a Young operator is given with shorthand constructs
     logical        :: ErrorInDataFile !,IsDRMCStep
 
     ErrorInDataFile=.false.
@@ -229,43 +233,85 @@ contains
     call MPI_BCAST(Glob_PseudoCharge0,1,MPI_WP,0,MPI_COMM_WORLD,Glob_MPIErrCode)
     call MPI_BCAST(Glob_PseudoCharge,Glob_n,MPI_WP,0,MPI_COMM_WORLD,Glob_MPIErrCode)
 
-! Reading Young operators
+! Reading Young operators. Each SYMMETRY line is read as a whole,
+! because the expression of the Young operator may contain commas and
+! blanks, which would end a list-directed read. Glob_YOperatorString0
+! and Glob_YOperatorString1 receive the expressions exactly as they are
+! in the files, while Glob_YOperatorStrExp0 and Glob_YOperatorStrExp1
+! receive their expanded forms, which are the ones the program works
+! with. The expressions are checked and expanded by module youngop.
     IF (Glob_ProcID==0) then
 
 !        initial state
-      read(1,*) ReadChar(1:9),Glob_YOperatorString0
+      ReadChar=' '
+      read(1,'(a)') ReadLine
+      call YoungOpSplitLine(ReadLine,ReadChar,Glob_YOperatorString0,YOpErrMsg)
       Line0=Line0+1
       IF (ReadChar(1:9)/='SYMMETRY') then
         write(*,*) ' '
         write(*,*) ReadChar(1:9)
         write(*,*) 'Error EC0218 in reading symmetry of initial state, line: ',Line0
         write(*,*) ' '
+        ErrorInDataFile=.true.
+      else
+        IF (YOpErrMsg==' ') call YoungOpExpand(Glob_YOperatorString0,Glob_n+1,.true., &
+                                   Glob_YOperatorStrExp0,YOpShorthand,YOpErrMsg)
+        IF (YOpErrMsg/=' ') then
+          write(*,*) ' '
+          call YoungOpPrintMsg(6,YOpErrMsg)
+          write(*,*) 'The error is in the Young operator of the initial state, line: ',Line0
+          write(*,*) ' '
+          ErrorInDataFile=.true.
+        else IF (YOpShorthand) then
+          call YoungOpToText(Glob_YOperatorStrExp0,ReadLine)
+          write(*,'(1x,a,a)') 'Expanded form of the Young operator of the initial state: ',trim(ReadLine)
+        EndIF
       EndIF
-      Do i=1,Glob_YOperatorStringLength
+      Do i=1,Glob_YOperatorStrLen
         WorkInt(i)=ichar(Glob_YOperatorString0(i:i))
       EndDo
       WorkInt0=WorkInt
 
 !        final state
-      read(2,*) ReadChar(1:9),Glob_YOperatorString1
+      ReadChar=' '
+      read(2,'(a)') ReadLine
+      call YoungOpSplitLine(ReadLine,ReadChar,Glob_YOperatorString1,YOpErrMsg)
       Line1=Line1+1
       IF (ReadChar(1:9)/='SYMMETRY') then
         write(*,*) ' '
         write(*,*) 'Error EC0219 in reading symmetry of final state, line: ',Line1
         write(*,*) ' '
+        ErrorInDataFile=.true.
+      else
+        IF (YOpErrMsg==' ') call YoungOpExpand(Glob_YOperatorString1,Glob_n+1,.true., &
+                                   Glob_YOperatorStrExp1,YOpShorthand,YOpErrMsg)
+        IF (YOpErrMsg/=' ') then
+          write(*,*) ' '
+          call YoungOpPrintMsg(6,YOpErrMsg)
+          write(*,*) 'The error is in the Young operator of the final state, line: ',Line1
+          write(*,*) ' '
+          ErrorInDataFile=.true.
+        else IF (YOpShorthand) then
+          call YoungOpToText(Glob_YOperatorStrExp1,ReadLine)
+          write(*,'(1x,a,a)') 'Expanded form of the Young operator of the final state: ',trim(ReadLine)
+        EndIF
       EndIF
-      Do i=1,Glob_YOperatorStringLength
+      Do i=1,Glob_YOperatorStrLen
         WorkInt(i)=ichar(Glob_YOperatorString1(i:i))
       EndDo
       WorkInt1=WorkInt
 
     EndIF
-    call MPI_BCAST(WorkInt0,Glob_YOperatorStringLength,MPI_INTEGER,0,MPI_COMM_WORLD,Glob_MPIErrCode)
-    call MPI_BCAST(WorkInt1,Glob_YOperatorStringLength,MPI_INTEGER,0,MPI_COMM_WORLD,Glob_MPIErrCode)
-    Do i=1,Glob_YOperatorStringLength
+    call MPI_BCAST(ErrorInDataFile,1,MPI_LOGICAL,0,MPI_COMM_WORLD,Glob_MPIErrCode)
+    IF (ErrorInDataFile) call MPI_Abort(MPI_COMM_WORLD, 1, Glob_MPIErrCode) !stop
+    call MPI_BCAST(WorkInt0,Glob_YOperatorStrLen,MPI_INTEGER,0,MPI_COMM_WORLD,Glob_MPIErrCode)
+    call MPI_BCAST(WorkInt1,Glob_YOperatorStrLen,MPI_INTEGER,0,MPI_COMM_WORLD,Glob_MPIErrCode)
+    Do i=1,Glob_YOperatorStrLen
       Glob_YOperatorString0(i:i)=char(WorkInt0(i))
       Glob_YOperatorString1(i:i)=char(WorkInt1(i))
     EndDo
+    call MPI_BCAST(Glob_YOperatorStrExp0,Glob_YOperatorStrLen,MPI_CHARACTER,0,MPI_COMM_WORLD,Glob_MPIErrCode)
+    call MPI_BCAST(Glob_YOperatorStrExp1,Glob_YOperatorStrLen,MPI_CHARACTER,0,MPI_COMM_WORLD,Glob_MPIErrCode)
 
 ! Reading number of the basis functions for each state
     IF (Glob_ProcID==0) then
@@ -372,7 +418,7 @@ contains
     integer,allocatable,dimension(:,:)    :: Matr1,Matr2,Matr3,Matr4
     integer                               :: Coeff,Cf3
     logical                               :: AreTermsIdentical
-    character(Glob_YOperatorStringLength),allocatable,dimension(:) :: YOpStr,YHOpStr
+    character(Glob_YOperatorStrLen),allocatable,dimension(:) :: YOpStr,YHOpStr
 
     if (Glob_ProcID==0) Then
       write(*,*) ' '
@@ -380,57 +426,32 @@ contains
     EndIF
     select case (YOpInput)
     case(0)
-      Glob_YOperatorString=Glob_YOperatorString0
+      Glob_YOperatorString=Glob_YOperatorStrExp0
     case(1)
-      Glob_YOperatorString=Glob_YOperatorString1
+      Glob_YOperatorString=Glob_YOperatorStrExp1
     endselect
 
     n=Glob_n
     npart=n+1
 
-!Constructing the Young operator based on the content of
-!a string variable Glob_YOperatorString
-
-!First we throw away spaces and multiplication signs
-!from Glob_YOperatorString
-    StrLen=len_trim(Glob_YOperatorString)
-    do i=1,StrLen
-      c1=Glob_YOperatorString(i:i)
-      if ((c1==' ').or.(c1=='*')) then
-        do j=i,StrLen-1
-          Glob_YOperatorString(j:j)=Glob_YOperatorString(j+1:j+1)
-        enddo
-        Glob_YOperatorString(j:j)=' '
-      endif
-    enddo
+!Constructing the Young operator based on the content of string
+!variable Glob_YOperatorString, which now holds the expanded form of
+!the Young operator of the selected state. The expanded form has been
+!obtained from the expression given in the SYMMETRY line of the wave
+!function file by means of module youngop, which has also checked the
+!expression. The expanded form is a product of factors, every one of
+!them in round brackets. It contains neither blanks nor multiplication
+!signs, and each particle label in it is a single character (see
+!function YoungOpLabelToIndex).
     StrLen=len_trim(Glob_YOperatorString)
 
-!Checking for wrong symbols in Glob_YOperatorString
-    do i=1,StrLen
-      c1=Glob_YOperatorString(i:i)
-      if ((c1/='1').and.(c1/='2').and.(c1/='3').and.(c1/='4').and.(c1/='5').and. &
-          (c1/='6').and.(c1/='7').and.(c1/='8').and.(c1/='9').and.(c1/='0').and. &
-          (c1/='P').and.(c1/='+').and.(c1/='-').and.(c1/='*').and.(c1/=')').and. &
-          (c1/='(')) then
-        write(*,*) 'Error EC0115 in ProgramDataInit: the Young operator expression'
-        write(*,*) 'contains wrong symbols'
-        call MPI_Abort(MPI_COMM_WORLD, 1, Glob_MPIErrCode) !stop
-      endif
-    enddo
-
-!Checking if the number of left and right brackets is the same
-!and counting how many brackets there are
+!Counting how many brackets there are
     L=0
     R=0
     do i=1,StrLen
       if (Glob_YOperatorString(i:i)==')') R=R+1
       if (Glob_YOperatorString(i:i)=='(') L=L+1
     enddo
-    if (R/=L) then
-      write(*,*) 'Error EC0116 in ProgramDataInit: the numer of left and right brackets in the'
-      write(*,*) 'Young operator is different'
-      call MPI_Abort(MPI_COMM_WORLD, 1, Glob_MPIErrCode) !stop
-    endif
 
 !NumFactY is the number of factors in the Young operator,
 !FirstLPos is the position of the first left bracket,
@@ -586,7 +607,7 @@ contains
     TotNumOfYTerms=1
     do k=1,NumFactY
       j=0
-      do i=1,Glob_YOperatorStringLength
+      do i=1,Glob_YOperatorStrLen
         if ((YOpStr(k)(i:i)=='+').or.(YOpStr(k)(i:i)=='-')) j=j+1
       enddo
       NumTermsInYOpFact(k)=j
@@ -635,7 +656,7 @@ contains
       do while (c1/=' ')
         i=i+1
         c1=YOpStr(j)(i:i)
-        do while ((c1/='P').and.(c1/='+').and.(c1/='-').and.(i<Glob_YOperatorStringLength))
+        do while ((c1/='P').and.(c1/='+').and.(c1/='-').and.(i<Glob_YOperatorStrLen))
           i=i+1
           c1=YOpStr(j)(i:i)
         enddo
@@ -650,8 +671,8 @@ contains
         endif
         Matr1=Glob_Transposit(1:n,1:n,1,1)
         do while (c1=='P')
-          read(YOpStr(j)(i+1:i+1),*) p
-          read(YOpStr(j)(i+2:i+2),*) q
+          p=YoungOpLabelToIndex(YOpStr(j)(i+1:i+1))
+          q=YoungOpLabelToIndex(YOpStr(j)(i+2:i+2))
           Matr2(1:n,1:n)=Glob_Transposit(1:n,1:n,p,q)
           Matr4(1:n,1:n)=Matr1(1:n,1:n)
           do ii=1,n
@@ -817,7 +838,7 @@ contains
       do while (c1/=' ')
         i=i+1
         c1=YHOpStr(j)(i:i)
-        do while ((c1/='P').and.(c1/='+').and.(c1/='-').and.(i<Glob_YOperatorStringLength))
+        do while ((c1/='P').and.(c1/='+').and.(c1/='-').and.(i<Glob_YOperatorStrLen))
           i=i+1
           c1=YHOpStr(j)(i:i)
         enddo
@@ -832,8 +853,8 @@ contains
         endif
         Matr1=Glob_Transposit(1:n,1:n,1,1)
         do while (c1=='P')
-          read(YHOpStr(j)(i+1:i+1),*) p
-          read(YHOpStr(j)(i+2:i+2),*) q
+          p=YoungOpLabelToIndex(YHOpStr(j)(i+1:i+1))
+          q=YoungOpLabelToIndex(YHOpStr(j)(i+2:i+2))
           Matr2(1:n,1:n)=Glob_Transposit(1:n,1:n,p,q)
           Matr4(1:n,1:n)=Matr1(1:n,1:n)
           do ii=1,n

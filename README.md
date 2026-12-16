@@ -7,7 +7,7 @@
 
 ECGPACK is a collection of closely related parallel computer codes for performing high accuracy variational calculations of quantum few-body systems such as few-electron atoms, molecules, ions, and systems containing exotic particles, using all-particle explicitly correlated Gaussian (ECG) basis sets. ECGPACK is written in Fortran and uses MPI for parallelism.
 
-## Retrieving ECGPACK source code [![Latest release](https://img.shields.io/github/v/release/ecgpack/ecgpack)](https://github.com/ecgpack/ecgpack/releases)
+## Retrieving ECGPACK source code
 
 To clone the current main (development) branch:
 
@@ -15,11 +15,14 @@ To clone the current main (development) branch:
 git clone git@github.com:ecgpack/ecgpack.git ecgpack
 ```
 
-To clone a release version (e.g. `v26.11.29`)
+To clone a release version (replace `vYY.MM.DD`):
 
 ```bash
 git clone -b vYY.MM.DD --recursive git@github.com:ecgpack/ecgpack.git ecgpack-vYY.MM.DD
 ```
+Latest release version:
+
+[![Latest release](https://img.shields.io/github/v/release/ecgpack/ecgpack)](https://github.com/ecgpack/ecgpack/releases)
 
 ## Citation
 

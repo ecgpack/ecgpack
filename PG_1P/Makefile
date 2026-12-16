@@ -260,7 +260,7 @@ else
 endif
 export OBJS_LPKBLS=$(addprefix $(BUILD_DIR)/,$(BARE_OBJS_LPKBLS))
 
-export BARE_OBJS=wp_def_$(PREC).o X1MACH.o dmng.o globvars.o misc.o linalg.o \
+export BARE_OBJS=wp_def_$(PREC).o X1MACH.o dmng.o globvars.o youngop.o misc.o linalg.o \
               matelem.o matform.o qrupdate_linalg.o qrupdate_error.o \
               qrupdate_real.o qrupdate_complex.o qrupdate.o qrlinalg.o \
               workproc.o main.o spin.o
@@ -334,6 +334,9 @@ $(BUILD_DIR)/dmng.o: $(SRC_DIR)/dmng.f $(BUILD_DIR)/wp_def_$(PREC).o $(BUILD_DIR
 $(BUILD_DIR)/globvars.o: $(SRC_DIR)/globvars.f90 $(BUILD_DIR)/wp_def_$(PREC).o
 	$(FC) $(FCFLAGS) $(MPICOMPFLAGS) -c $(SRC_DIR)/globvars.f90 -o $(BUILD_DIR)/globvars.o
 
+$(BUILD_DIR)/youngop.o: $(SRC_DIR)/youngop.f90
+	$(FC) $(FCFLAGS) $(MPICOMPFLAGS) -c $(SRC_DIR)/youngop.f90 -o $(BUILD_DIR)/youngop.o
+
 $(BUILD_DIR)/misc.o: $(SRC_DIR)/misc.f90 $(BUILD_DIR)/globvars.o
 	$(FC) $(FCFLAGS) $(MPICOMPFLAGS) -c $(SRC_DIR)/misc.f90 -o $(BUILD_DIR)/misc.o
 
@@ -367,7 +370,7 @@ $(BUILD_DIR)/qrupdate.o: $(SRC_DIR)/qrupdate/qrupdate.f90 $(BUILD_DIR)/qrupdate_
 $(BUILD_DIR)/qrlinalg.o: $(SRC_DIR)/qrlinalg.f90 $(BUILD_DIR)/wp_def_$(PREC).o
 	$(FC) $(FCFLAGS) $(MPICOMPFLAGS) $(QR_PREPROCESS_FLAGS) -c $(SRC_DIR)/qrlinalg.f90 -o $(BUILD_DIR)/qrlinalg.o
 
-$(BUILD_DIR)/workproc.o: $(SRC_DIR)/workproc.f90 $(BUILD_DIR)/misc.o $(BUILD_DIR)/linalg.o $(BUILD_DIR)/matform.o $(BUILD_DIR)/matelem.o $(BUILD_DIR)/dmng.o $(OBJS_LPKBLS) $(BUILD_DIR)/qrlinalg.o
+$(BUILD_DIR)/workproc.o: $(SRC_DIR)/workproc.f90 $(BUILD_DIR)/youngop.o $(BUILD_DIR)/misc.o $(BUILD_DIR)/linalg.o $(BUILD_DIR)/matform.o $(BUILD_DIR)/matelem.o $(BUILD_DIR)/dmng.o $(OBJS_LPKBLS) $(BUILD_DIR)/qrlinalg.o
 	$(FC) $(FCFLAGS) $(MPICOMPFLAGS) -c $(SRC_DIR)/workproc.f90 -o $(BUILD_DIR)/workproc.o
 
 $(BUILD_DIR)/main.o: $(SRC_DIR)/main.f90 $(BUILD_DIR)/workproc.o

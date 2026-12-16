@@ -195,9 +195,17 @@ program main
           endif
         endselect
       else
-        if (Glob_ProcID==0) then
-          write(*,'(1x,a,1x,i0)') 'Error EC0003 in main: incorrect BBOP step',i
-          write(*,*) 'One or more parameters in FULL_OPT1 are incorrect'
+        !A step with correct parameters that is meant for a basis smaller
+        !than the current one is not an error: the basis has grown past
+        !the size of that step, which happens whenever a calculation is
+        !restarted with the same list of commands. Such a step is skipped
+        !without a message, as it is done for OPT_CYCLE and SAVE_FILE.
+        if ((Glob_BBOP(i)%A>=Glob_CurrBasisSize).or.(Glob_BBOP(i)%B<1).or. &
+            (Glob_BBOP(i)%C>Glob_BBOP(i)%A)) then
+          if (Glob_ProcID==0) then
+            write(*,'(1x,a,1x,i0)') 'Error EC0003 in main: incorrect BBOP step',i
+            write(*,*) 'One or more parameters in FULL_OPT1 are incorrect'
+          endif
         endif
       endif
 

@@ -101,14 +101,19 @@ module globvars
   logical  ::  Glob_RepScalParamMinusSupplied=.false.
   logical  ::  Glob_AttrScalParamSupplied=.false.
 
-!Glob_YOperatorStringLength defines the length of string
-!Glob_YOperatorString
-  integer, parameter  ::  Glob_YOperatorStringLength=255
+!Glob_IOFileHeadMaxStrLen defines the maximum length of a line
+!in the header of the input file (and of the string variables
+!that hold the items read from it)
+  integer, parameter  ::  Glob_IOFileHeadMaxStrLen=1023
 
-!Glob_YOperatorString is a string that contains the symbolic
-!expression or the Young operator that is read from an
-!input/output file
-  character(Glob_YOperatorStringLength)  Glob_YOperatorString
+!Glob_YOperatorStrLen defines the length of string
+!Glob_YOperatorString
+  integer, parameter  ::  Glob_YOperatorStrLen=1023
+
+!Glob_YOperatorString is a work string that contains the expanded
+!form of the Young operator of the state that is being processed (a
+!copy of Glob_YOperatorStrExp0 or Glob_YOperatorStrExp1, see below)
+  character(Glob_YOperatorStrLen)  Glob_YOperatorString
 
 !Array Glob_NonlinParam contains the nonlinear parameters of basis
 !functions (elements of the Cholesky matrix, L_k)
@@ -224,7 +229,21 @@ integer  :: Glob_CurrBasisSize1
 !of the overlap matrix
   real(wp),allocatable,dimension(:),save  :: Glob_diag_S0,Glob_diag_S1
 
-  character(Glob_YOperatorStringLength)  :: Glob_YOperatorString0, Glob_YOperatorString1
+!Glob_YOperatorString0 and Glob_YOperatorString1 contain the symbolic
+!expressions of the Young operators of the two states exactly as they
+!are given in the SYMMETRY lines of the wave function files
+  character(Glob_YOperatorStrLen)  :: Glob_YOperatorString0, Glob_YOperatorString1
+
+!Glob_YOperatorStrExp0 and Glob_YOperatorStrExp1 are the expanded
+!forms of the Young operators of the two states, into which module
+!youngop translates Glob_YOperatorString0 and Glob_YOperatorString1
+!(the format of the expanded form is described there). These are the
+!strings that the program works with. An expanded form is a product of
+!factors in round brackets that contains pair permutations only: the
+!symmetrizers, antisymmetrizers and multiplicity keywords are replaced
+!with their expansions, and each particle label takes a single
+!character.
+  character(Glob_YOperatorStrLen)  :: Glob_YOperatorStrExp0, Glob_YOperatorStrExp1
 
 !Array Glob_c is used to store the eigenvector
   real(wp),allocatable,dimension(:),save  :: Glob_c0, Glob_c1
@@ -255,7 +274,7 @@ integer  :: Glob_CurrBasisSize1
 
   integer Glob_NumFactY0, Glob_NumFactY1
   integer,allocatable,dimension(:),save  :: Glob_NumTermsInYOpFact0, Glob_NumTermsInYOpFact1
-  character(Glob_YOperatorStringLength),allocatable,dimension(:) :: Glob_YOpStr0, Glob_YOpStr1
+  character(Glob_YOperatorStrLen),allocatable,dimension(:) :: Glob_YOpStr0, Glob_YOpStr1
 
 !=============================================================
 

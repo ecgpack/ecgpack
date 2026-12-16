@@ -22,6 +22,10 @@
 # In such a case the first particle is assumed to be an atomic nucleus, while all others are assumed to be identical electrons.
 # These keywords are therefore not suitable for the power Gaussian basis types (PG_0S, PG_1P), where particles 1 and 2 are
 # the two heavy particles (e.g. nuclei of a diatomic molecule); supply the Young operator explicitly in that case.
+# This script replaces a keyword with the explicit form of the Young operator. Note that the ECGPACK codes also accept these
+# keywords (as well as symmetrizers such as S23, antisymmetrizers such as A245, and constructs such as triplet_{2:5}) directly
+# in the SYMMETRY line of the input file. Any value of the symmetry argument other than the keywords listed above is written
+# to the input file as is. See doc/input_file_format.md.
 #
 # The value of argument youngoperatorformat is only used if the permutational symmetry is defined through a keyword (e.g. "atom-quartet").
 # It can only take two values - "SA" and "AS". The default/natural/textbook order is "SA", meaning that Y = S*A, where S is the symmetrizer and
@@ -222,7 +226,7 @@ if (PARTICLES == 9):
         A="(1-P24)(1-P26-P46)(1-P28-P48-P68)(1-P35)(1-P37-P57)(1-P39-P59-P79)"
     if (SYMMETRY == "atom-triplet"):
         S="(1+P23)(1+P45)(1+P67)"
-        A="(1-P24)(1-P26-P46)(1-P28-P48-P68)(1-P29-P40-P69-P89)(1-P35)(1-P37-P57)"
+        A="(1-P24)(1-P26-P46)(1-P28-P48-P68)(1-P29-P49-P69-P89)(1-P35)(1-P37-P57)"
     if (SYMMETRY == "atom-quintet"):
         S="(1+P23)(1+P45)"
         A="(1-P24)(1-P26-P46)(1-P27-P47-P67)(1-P28-P48-P68-P78)(1-P29-P49-P69-P79-P89)(1-P35)"

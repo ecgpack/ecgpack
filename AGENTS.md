@@ -31,13 +31,13 @@ The main code groups overlap:
 
 Non-code directories:
 
-- `doc/`: project documentation (`compilation_and_execution.md`, `input_file_format.md`, `theoretical_background.md`, `use_of_visual_studio_code.md`); `doc/devnotes/` contains developer-facing design and maintenance guides (`Q_method_design.md`, the `qrlinalg.f90` generator and test in `qrlinalg_generator/`, and the high-precision Bessel-function notes in `mod_Bessel_high_precision/`), and `doc/img/` holds the project logos
+- `doc/`: project documentation (see Documentation To Check); `doc/devnotes/` holds developer design and maintenance guides (`Q_method_design.md`, the `qrlinalg.f90` generator and test in `qrlinalg_generator/`, `youngop.f90` notes and test in `youngop/`, and the high-precision Bessel-function notes in `mod_Bessel_high_precision/`), and `doc/img/` holds the project logos
 - `utilities/`: helper scripts — input-file generation and merging (`input_file_manipulation/`), nuclear masses (`nuclear_masses/`), job monitoring (`job_monitoring/`), and a Young-tableaux spreadsheet (`permutational_symmetry/`)
 - `.agents/skills/`: skills shared by all AI coding agents, with identical copies for Claude Code in `.claude/skills/`; see Agent Skills below
-- `bin/`: generated/user-created binaries, not normally committed
-- `jobs/`: user-created calculation work directories, not normally committed
+- `bin/`: generated/user-created binaries
+- `jobs/`: user-created calculation work directories
 
-`bin/`, `jobs/`, and the per-code `debug/`, `debug-omp/`, `release/`, `release-omp/` trees are gitignored, as is the temporary `*/src/wp_def_temporary.f90` that `build.bash` creates during a build.
+`bin/`, `jobs/`, `prompts/` (prompt drafts), and the per-code `debug/`, `debug-omp/`, `release/`, `release-omp/` trees are gitignored, as is the temporary `*/src/wp_def_temporary.f90` that `build.bash` creates during a build.
 
 Root files of interest:
 
@@ -48,7 +48,7 @@ Root files of interest:
 - `THIRD-PARTY-NOTICES.md`: notices for bundled qrupdate-ng, BLAS, LAPACK, PORT, and SLATEC-derived sources
 - `build.bash`: batch build driver
 - `.code-workspace`: VS Code multi-folder workspace
-- `CLAUDE.md`: a stub that imports this file for Claude Code (`@AGENTS.md`); do not add guidance there
+- `CLAUDE.md`: a stub that imports this file (`@AGENTS.md`); do not add guidance there
 
 ## General Agent Rules
 
@@ -110,7 +110,7 @@ Run from a work directory containing the required input files. For validation, c
 
 For OpenMP builds, set `OMP_NUM_THREADS` explicitly and allocate enough cores for the MPI rank count multiplied by the threads per rank. External BLAS providers have their own threading settings; see `doc/compilation_and_execution.md` for placement and threading guidance.
 
-Energy codes read and write a single `inout.txt` in the current working directory; this is the default value of `Glob_DataFileName` in `globvars.f90`. The file begins with an optional `BASIS_TYPE <BASIS>` line and a required `PARTICLES <n>` line. Some header keywords are basis-specific: `FIXED_INDEX` (`RG_1P`, `PG_1P`), `FIXED_INDEX_1`/`FIXED_INDEX_2` (`RG_2D`, `RG_2P`), and `VECTOR_COUPLING_SCHEME` (`RG_2D` only); see `doc/input_file_format.md`.
+Energy codes read and write a single `inout.txt` in the current working directory; this is the default value of `Glob_DataFileName` in `globvars.f90`. The file begins with an optional `BASIS_TYPE <BASIS>` line and a required `PARTICLES <n>` line. Some header keywords are basis-specific: `FIXED_INDEX` (`RG_1P`, `PG_1P`), `FIXED_INDEX_1`/`FIXED_INDEX_2` (`RG_2D`, `RG_2P`), and `VECTOR_COUPLING_SCHEME` (`RG_2D` only). `SYMMETRY` accepts shorthand (`S23*A245`, `atom-triplet`). See `doc/input_file_format.md`.
 
 Off-diagonal matrix-element codes read wave-function files for the two states rather than a single `inout.txt`. Most use `wf_state0.txt` and `wf_state1.txt`; `RG_1P-2D` and `RG_1P-2P` use `wf_state1.txt` and `wf_state2.txt`.
 
@@ -121,7 +121,7 @@ Some fine-structure coupling codes also require a small `inp.txt`:
 
 Where present, the positional value or values in `inp.txt` select the requested transition or coupling type. In `RG_1P-1P`, `RG_2D-2D`, and `RG_2P-2P`, the first line contains two tokens: a mode (`SPIN`, `SCALAR`, or `ALL`) and a transition (`XP_XP`/`3P_1P` for the P codes, `XD_XD`/`3D_1D` for the D code). The triplet-to-singlet transitions accept only `SPIN`. Consult each code's `main.f90` and sample README for its selectors; they are not interchangeable across codes.
 
-There is no general automated test suite. Validation is usually done by running sample physical cases and comparing energies, expectation values, or matrix elements against documented reference values.
+The only automated tests are the `unit_test.sh` scripts for `qrlinalg.f90` and `youngop.f90` in `doc/devnotes/`. Validation is usually done by running sample cases and comparing energies, expectation values, or matrix elements against documented reference values.
 
 Sample inputs live under each code's `sample_input/` directory; every code provides worked examples. The example READMEs document the calculation, expected runtime, and reference values:
 
@@ -146,7 +146,7 @@ The `run-sample-case` skill automates this for the energy codes (see Agent Skill
 
 There is no separate architecture document: this section and the comments in the sources are the reference. **Read the header comments of the routines you touch before editing `globvars.f90`, `matelem.f90`, `matform.f90`, `linalg.f90`, `qrlinalg.f90`, `workproc.f90`, `main.f90`, or `gpu_backend.f90`.** In brief:
 
-- Module order in the seven energy codes: `wp_def_<PREC> -> globvars -> misc, linalg, spin -> matelem -> matform -> qrlinalg -> workproc -> main` (`qrlinalg` needs only `wp_def`; `src/qrupdate/` is compiled and linked but unused). CUDA builds add `gpu_backend` after `matelem`. The off-diagonal codes carry only `wp_def_<PREC>`, `globvars`, `matelem`, `workproc`, `main`, and `spin` where spin coupling is needed.
+- Module order in the seven energy codes: `wp_def_<PREC> -> globvars -> misc, linalg, spin -> matelem -> matform -> qrlinalg -> workproc -> main` (`qrlinalg` needs only `wp_def`; `youngop` needs no module; `src/qrupdate/` is compiled and linked but unused). CUDA builds add `gpu_backend` after `matelem`. The off-diagonal codes carry only `wp_def_<PREC>`, `globvars`, `youngop`, `matelem`, `workproc`, `main`, and `spin` where spin coupling is needed.
 - `main.f90` executes a sequence of BBOP (Basis Building and Optimization Program) steps read from the input: `BASIS_ENL`, `OPT_CYCLE`, `FULL_OPT1`, `ELIM_LCFN`, `ELIM_LND1`, `SEPR_LND1`, `SEPR_FLCF`, `EXPC_VALS`, `DENSITIES`, `MOMT_DENS`, `SAVE_FILE`, `SAVE_HSWF`. The PG codes lack `MOMT_DENS` and add `SAVE_HS_R` and `OVERLAP_D`. Adding a calculation mode means adding a `case` in `main.f90` and a routine in `workproc.f90`, which holds the bulk of each program (I/O, basis enlargement, optimization, the eigensolvers `G`, `I`, and `Q`, expectation values, densities).
 
 Invariants that are easy to break:
@@ -156,6 +156,7 @@ Invariants that are easy to break:
 - `linalg_setparam(n)` must remain a collective call on all MPI ranks and be repeated whenever the problem dimension changes.
 - Method `Q`: basis arrays stay in canonical order, and the unshifted lower triangles of `Glob_H` and `Glob_S` are authoritative. Read `doc/devnotes/Q_method_design.md` first. `qrlinalg.f90` is identical in all seven energy codes, and every call into it is collective: never guard one by rank or broadcast its results. Its complex half (for `CG_0S`) is generated; never edit it by hand. The Q helpers in `workproc.f90` are the `RG_0S` text in every code (PG style; Hermitian in `CG_0S`), so a fix goes into all seven.
 - `misc.f90` and the RNG-seeding `block` in `main.f90` are byte-identical in all seven energy codes; keep them that way. Use `urand` and `drnor` from `misc.f90`, never the intrinsic `random_number`/`random_seed`.
+- `youngop.f90` (the `SYMMETRY` line parser) is byte-identical in all 16 codes. Compute only with its expanded form (`Glob_YOperatorStrExp*`, one character per particle label); the string as read is for output only. See `doc/devnotes/youngop/`.
 - Each MPI rank seeds its generators differently, so a random choice that all ranks must agree on has to be made on rank 0 and broadcast, as `GenerateRndIntSeq` does.
 - CUDA builds share one arithmetic kernel between CPU and GPU (`MatrixElementsHS_<BASIS>`, or `MatrixElementsOpt` in `PG_0S`, marked `attributes(host,device)`). Do not duplicate the arithmetic, and keep the NVHPC workarounds noted in the comments of those kernels and of `gpu_backend.f90` (for example, no I/O in device code, and `cudaMemcpy` instead of array-section device assignments). With `ECG_GPU_LA=1` the device copy of `Glob_H`, `Glob_S`, and `Glob_invD` trusts their leading block between method-`I` solves; call `LAInvalidate` after changing it any other way.
 

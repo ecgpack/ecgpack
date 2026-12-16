@@ -2,6 +2,7 @@ module matelem
 !Module matelem contains subroutines for computing
 !matrix elements with real L=1 Gaussians.
   use globvars
+  use youngop
   implicit none
 
 contains
@@ -5152,20 +5153,20 @@ XJYJ=(t_XJV1+t_JXV1)*(t_YJV2+t_JYV2)+(t_XJV2+t_JXV2)*(t_YJV1+t_JYV1)+(t_XJV5+t_J
     mySpatialYoung0 = spatialYoung0
     do i = 1, maxLen
       if (mySpatialYoung0(i:i) == 'P') then
-        read(mySpatialYoung0(i + 1:i + 1), *) k
-        read(mySpatialYoung0(i + 2:i + 2), *) j
-        write(mySpatialYoung0(i + 1:i + 1), '(i1)') k - 1
-        write(mySpatialYoung0(i + 2:i + 2), '(i1)') j - 1
+        k = YoungOpLabelToIndex(mySpatialYoung0(i + 1:i + 1))
+        j = YoungOpLabelToIndex(mySpatialYoung0(i + 2:i + 2))
+        mySpatialYoung0(i + 1:i + 1) = YoungOpIndexToLabel(k - 1)
+        mySpatialYoung0(i + 2:i + 2) = YoungOpIndexToLabel(j - 1)
       endif
     enddo
 
     mySpatialYoung1 = spatialYoung1
     do i = 1, maxLen
       if (mySpatialYoung1(i:i) == 'P') then
-        read(mySpatialYoung1(i + 1:i + 1), *) k
-        read(mySpatialYoung1(i + 2:i + 2), *) j
-        write(mySpatialYoung1(i + 1:i + 1), '(i1)') k - 1
-        write(mySpatialYoung1(i + 2:i + 2), '(i1)') j - 1
+        k = YoungOpLabelToIndex(mySpatialYoung1(i + 1:i + 1))
+        j = YoungOpLabelToIndex(mySpatialYoung1(i + 2:i + 2))
+        mySpatialYoung1(i + 1:i + 1) = YoungOpIndexToLabel(k - 1)
+        mySpatialYoung1(i + 2:i + 2) = YoungOpIndexToLabel(j - 1)
       endif
     enddo
 

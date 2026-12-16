@@ -5,7 +5,7 @@ program main
 
 !Local variables
   integer        :: i,j
-  character(70)  :: ReadChar
+  character(Glob_IOFileHeadMaxStrLen)  :: ReadChar
   real(wp)    :: LineStrength
   real(wp)    :: OscillatorStrength
   real(wp)    :: DeltaE

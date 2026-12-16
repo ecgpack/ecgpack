@@ -1,6 +1,7 @@
 module workproc
 !This module contains basic work subroutines
   use misc
+  use youngop
   use matform
   use matelem
   use linalg
@@ -149,14 +150,16 @@ contains
     real(wp)    ReadRealA,ReadRealB
     real(wp),allocatable,dimension(:) :: ReadRealArr
     integer        ReadInt,ReadErr
-    integer        WorkInt(max(max(Glob_YOperatorStringLength,20),Glob_FileNameLength))
+    integer        WorkInt(max(max(Glob_YOperatorStrLen,20),Glob_FileNameLength))
     real(wp),allocatable,dimension(:) :: WorkBuffReal
     integer,allocatable,dimension(:)     :: WorkBuffInt
     integer        i,j,Line,j1,j2,j3,j4,j5,j6
-    character(70)  ReadChar
+    character(Glob_IOFileHeadMaxStrLen) ReadChar
     character(5)   ReadBasisType  !Basis type specifier from the optional BASIS_TYPE line
-    character(256) ReadLine
+    character(Glob_IOFileHeadMaxStrLen) ReadLine
     integer        ReadLineErr
+    character(YoungOpErrMsgLen) YOpErrMsg  !Error message of the routines of module youngop
+    logical        YOpShorthand   !.true. if the Young operator is given with shorthand constructs
     logical        ErrorInDataFile,IsBBOPStep
 
     ErrorInDataFile=.false.
@@ -353,21 +356,46 @@ contains
     call MPI_BCAST(Glob_AttractionScalingParam,1,MPI_WP,0,MPI_COMM_WORLD,Glob_MPIErrCode)
 
     if (Glob_ProcID==0) then
-      read(1,*,iostat=ReadErr) ReadChar,Glob_YOperatorString
+      !The SYMMETRY line is read as a whole, because the expression of
+      !the Young operator may contain commas and blanks, which would end
+      !a list-directed read. Glob_YOperatorString receives the expression
+      !exactly as it is in the file (this is the form in which the
+      !program writes it back), while Glob_YOperatorStrExp receives its
+      !expanded form, which is the one the program works with. The
+      !expression is checked and expanded by module youngop.
+      ReadChar=' '
+      YOpErrMsg=' '
+      YOpShorthand=.false.
+      read(1,'(A)',iostat=ReadErr) ReadLine
+      if (ReadErr==0) call YoungOpSplitLine(ReadLine,ReadChar,Glob_YOperatorString,YOpErrMsg)
       call CheckHeaderLine(ReadErr,ReadChar,'SYMMETRY',Line+1)
+      if (YOpErrMsg==' ') call YoungOpExpand(Glob_YOperatorString,Glob_n+1,.true., &
+                                 Glob_YOperatorStrExp,YOpShorthand,YOpErrMsg)
+      if (YOpErrMsg/=' ') then
+        call YoungOpPrintMsg(6,YOpErrMsg)
+        write(*,*) 'The error is in the data file, line ',Line+1
+        flush(6)
+        call MPI_Abort(MPI_COMM_WORLD, 1, Glob_MPIErrCode) !stop
+      endif
       j=len_trim(Glob_YOperatorString)
       write(*,'(1x,a8)',advance='no') ReadChar(1:8)
       call writestringadv(6,Glob_YOperatorString,j)
+      if (YOpShorthand) then
+        call YoungOpToText(Glob_YOperatorStrExp,ReadLine)
+        write(*,'(1x,a,a)') 'Expanded form of the Young operator: ',trim(ReadLine)
+      endif
       Line=Line+1
     endif
-    do i=1,Glob_YOperatorStringLength
+    do i=1,Glob_YOperatorStrLen
       WorkInt(i)=ichar(Glob_YOperatorString(i:i))
     enddo
-    call MPI_BCAST(WorkInt,Glob_YOperatorStringLength,MPI_INTEGER,0, &
+    call MPI_BCAST(WorkInt,Glob_YOperatorStrLen,MPI_INTEGER,0, &
                    MPI_COMM_WORLD,Glob_MPIErrCode)
-    do i=1,Glob_YOperatorStringLength
+    do i=1,Glob_YOperatorStrLen
       Glob_YOperatorString(i:i)=char(WorkInt(i))
     enddo
+    call MPI_BCAST(Glob_YOperatorStrExp,Glob_YOperatorStrLen,MPI_CHARACTER,0, &
+                   MPI_COMM_WORLD,Glob_MPIErrCode)
 
     if (Glob_ProcID==0) then
       read(1,*,iostat=ReadErr) ReadChar,Glob_CurrBasisSize
@@ -1114,7 +1142,7 @@ contains
     integer,allocatable,dimension(:,:,:)  :: TempSymMatr,TempSymMatr1
     integer,allocatable,dimension(:,:)    :: Matr1,Matr2,Matr3,Matr4
     integer                               :: Coeff,Cf3
-    character(Glob_YOperatorStringLength),allocatable,dimension(:) :: YOpStr, YHOpStr
+    character(Glob_YOperatorStrLen),allocatable,dimension(:) :: YOpStr, YHOpStr
     integer       pi,pj,pt,ps
     logical       AreTermsIdentical
     integer,allocatable,dimension(:)      :: IdentParticleSet
@@ -1289,79 +1317,54 @@ contains
       enddo
     enddo
 
-!Constructing the Young operator based on the content of
-!a string variable Glob_YOperatorString
+!Constructing the Young operator based on the content of string
+!variable Glob_YOperatorStrExp. It is the expanded form of the
+!expression that is given in the SYMMETRY line of the input file (the
+!expression itself is kept in Glob_YOperatorString). Subroutine
+!ReadIOFile has obtained the expanded form by means of module youngop,
+!which has also checked the expression. The expanded form is a
+!product of factors, every one of them in round brackets. It contains
+!neither blanks nor multiplication signs, and each particle label in
+!it is a single character (see function YoungOpLabelToIndex).
+    StrLen=len_trim(Glob_YOperatorStrExp)
 
-!First we throw away spaces and multiplication signs
-!from Glob_YOperatorString
-    StrLen=len_trim(Glob_YOperatorString)
-    do i=1,StrLen
-      c1=Glob_YOperatorString(i:i)
-      if ((c1==' ').or.(c1=='*')) then
-        do j=i,StrLen-1
-          Glob_YOperatorString(j:j)=Glob_YOperatorString(j+1:j+1)
-        enddo
-        Glob_YOperatorString(j:j)=' '
-      endif
-    enddo
-    StrLen=len_trim(Glob_YOperatorString)
-
-!Checking for wrong symbols in Glob_YOperatorString
-    do i=1,StrLen
-      c1=Glob_YOperatorString(i:i)
-      if ((c1/='1').and.(c1/='2').and.(c1/='3').and.(c1/='4').and.(c1/='5').and. &
-          (c1/='6').and.(c1/='7').and.(c1/='8').and.(c1/='9').and.(c1/='0').and. &
-          (c1/='P').and.(c1/='+').and.(c1/='-').and.(c1/='*').and.(c1/=')').and. &
-          (c1/='(')) then
-        write(*,*) 'Error EC0115 in ProgramDataInit: the Young operator expression'
-        write(*,*) 'contains wrong symbols'
-        call MPI_Abort(MPI_COMM_WORLD, 1, Glob_MPIErrCode) !stop
-      endif
-    enddo
-
-!Checking if the number of left and right brackets is the same
-!and counting how many brackets there are
+!Counting how many brackets there are
     L=0
     R=0
     do i=1,StrLen
-      if (Glob_YOperatorString(i:i)==')') R=R+1
-      if (Glob_YOperatorString(i:i)=='(') L=L+1
+      if (Glob_YOperatorStrExp(i:i)==')') R=R+1
+      if (Glob_YOperatorStrExp(i:i)=='(') L=L+1
     enddo
-    if (R/=L) then
-      write(*,*) 'Error EC0116 in ProgramDataInit: the numer of left and right brackets in the'
-      write(*,*) 'Young operator is different'
-      call MPI_Abort(MPI_COMM_WORLD, 1, Glob_MPIErrCode) !stop
-    endif
 
 !NumFactY is the number of factors in the Young operator,
 !FirstLPos is the position of the first left bracket,
 !LastRPos is the position of the last right bracket,
     if (R/=0) then
-      FirstLPos=scan(Glob_YOperatorString(1:StrLen),'(')
-      LastRPos=scan(Glob_YOperatorString(1:StrLen),')',back=.true.)
+      FirstLPos=scan(Glob_YOperatorStrExp(1:StrLen),'(')
+      LastRPos=scan(Glob_YOperatorStrExp(1:StrLen),')',back=.true.)
       NumFactY=R
       i=0
       do j=1,R
         k=0
         i=i+1
-        c1=Glob_YOperatorString(i:i)
+        c1=Glob_YOperatorStrExp(i:i)
         do while (c1/='(')
           if (c1/='*') k=1
           i=i+1
-          c1=Glob_YOperatorString(i:i)
+          c1=Glob_YOperatorStrExp(i:i)
         enddo
         if (k==1) NumFactY=NumFactY+1
         do while (c1/=')')
           i=i+1
-          c1=Glob_YOperatorString(i:i)
+          c1=Glob_YOperatorStrExp(i:i)
         enddo
       enddo
-      if (Glob_YOperatorString(StrLen:StrLen)/=')') NumFactY=NumFactY+1
+      if (Glob_YOperatorStrExp(StrLen:StrLen)/=')') NumFactY=NumFactY+1
     else
       NumFactY=1
     endif
 
-!Splitting Glob_YOperatorString into an array of smaller
+!Splitting Glob_YOperatorStrExp into an array of smaller
 !strings, YOpStr. Each column of this array will contain just
 !one factor, with no brackets. A '+' or a '-' sign is added in
 !front of the first term in a factor if needed. Multiplication
@@ -1371,28 +1374,28 @@ contains
       YOpStr(i)=' '
     enddo
     if (R==0) then
-      c1=Glob_YOperatorString(1:1)
+      c1=Glob_YOperatorStrExp(1:1)
       if ((c1/='+').or.(c1/='-')) then
         YOpStr(1)(1:1)='+'
-        YOpStr(1)(2:StrLen+1)=Glob_YOperatorString(1:StrLen)
+        YOpStr(1)(2:StrLen+1)=Glob_YOperatorStrExp(1:StrLen)
       else
-        YOpStr(1)(1:StrLen)=Glob_YOperatorString(1:StrLen)
+        YOpStr(1)(1:StrLen)=Glob_YOperatorStrExp(1:StrLen)
       endif
     else
       i=1
       k=1
       p=i
       q=0
-      c1=Glob_YOperatorString(i:i)
+      c1=Glob_YOperatorStrExp(i:i)
       if ((c1/='(').and.(c1/='+').and.(c1/='-')) then
         q=1
         YOpStr(k)(1:1)='+'
       endif
-      do while (Glob_YOperatorString(i:i)/='(')
+      do while (Glob_YOperatorStrExp(i:i)/='(')
         i=i+1
       enddo
       if (i>1) then
-        YOpStr(k)(p+q:i-1+q)=Glob_YOperatorString(p:i-1)
+        YOpStr(k)(p+q:i-1+q)=Glob_YOperatorStrExp(p:i-1)
         !if (YOpStr(k)(i-1+q:i-1+q)=='*') YOpStr(k)(i-1+q:i-1+q)=' '
         k=k+1
       endif
@@ -1400,30 +1403,30 @@ contains
         i=i+1
         p=i
         q=0
-        c1=Glob_YOperatorString(i:i)
+        c1=Glob_YOperatorStrExp(i:i)
         if ((c1/=')').and.(c1/='+').and.(c1/='-')) then
           q=1
           YOpStr(k)(1:1)='+'
         endif
-        do while (Glob_YOperatorString(i:i)/=')')
+        do while (Glob_YOperatorStrExp(i:i)/=')')
           i=i+1
         enddo
-        YOpStr(k)(1+q:i+q-p)=Glob_YOperatorString(p:i-1)
+        YOpStr(k)(1+q:i+q-p)=Glob_YOperatorStrExp(p:i-1)
         k=k+1
         i=i+1
-        c1=Glob_YOperatorString(i:i)
+        c1=Glob_YOperatorStrExp(i:i)
         if (c1=='*') then
           i=i+1
-          c1=Glob_YOperatorString(i:i)
+          c1=Glob_YOperatorStrExp(i:i)
         endif
         if ((c1/='(').and.(c1/=' '))  then
           p=i
           YOpStr(k)(1:1)='+'
           do while ((c1/='(').and.(c1/=' '))
             i=i+1
-            c1=Glob_YOperatorString(i:i)
+            c1=Glob_YOperatorStrExp(i:i)
           enddo
-          YOpStr(k)(2:i+1-p)=Glob_YOperatorString(p:i-1)
+          YOpStr(k)(2:i+1-p)=Glob_YOperatorStrExp(p:i-1)
           k=k+1
         endif
       enddo
@@ -1476,7 +1479,7 @@ contains
     TotNumOfYTerms=1
     do k=1,NumFactY
       j=0
-      do i=1,Glob_YOperatorStringLength
+      do i=1,Glob_YOperatorStrLen
         if ((YOpStr(k)(i:i)=='+').or.(YOpStr(k)(i:i)=='-')) j=j+1
       enddo
       NumTermsInYOpFact(k)=j
@@ -1512,7 +1515,7 @@ contains
       do while (c1/=' ')
         i=i+1
         c1=YOpStr(j)(i:i)
-        do while ((c1/='P').and.(c1/='+').and.(c1/='-').and.(i<Glob_YOperatorStringLength))
+        do while ((c1/='P').and.(c1/='+').and.(c1/='-').and.(i<Glob_YOperatorStrLen))
           i=i+1
           c1=YOpStr(j)(i:i)
         enddo
@@ -1527,8 +1530,8 @@ contains
         endif
         Matr1=Glob_Transposit(1:n,1:n,1,1)
         do while (c1=='P')
-          read(YOpStr(j)(i+1:i+1),*) p
-          read(YOpStr(j)(i+2:i+2),*) q
+          p=YoungOpLabelToIndex(YOpStr(j)(i+1:i+1))
+          q=YoungOpLabelToIndex(YOpStr(j)(i+2:i+2))
           Matr2(1:n,1:n)=Glob_Transposit(1:n,1:n,p,q)
           Matr4(1:n,1:n)=Matr1(1:n,1:n)
           do ii=1,n
@@ -1670,7 +1673,7 @@ contains
       do while (c1/=' ')
         i=i+1
         c1=YHOpStr(j)(i:i)
-        do while ((c1/='P').and.(c1/='+').and.(c1/='-').and.(i<Glob_YOperatorStringLength))
+        do while ((c1/='P').and.(c1/='+').and.(c1/='-').and.(i<Glob_YOperatorStrLen))
           i=i+1
           c1=YHOpStr(j)(i:i)
         enddo
@@ -1685,8 +1688,8 @@ contains
         endif
         Matr1=Glob_Transposit(1:n,1:n,1,1)
         do while (c1=='P')
-          read(YHOpStr(j)(i+1:i+1),*) p
-          read(YHOpStr(j)(i+2:i+2),*) q
+          p=YoungOpLabelToIndex(YHOpStr(j)(i+1:i+1))
+          q=YoungOpLabelToIndex(YHOpStr(j)(i+2:i+2))
           Matr2(1:n,1:n)=Glob_Transposit(1:n,1:n,p,q)
           Matr4(1:n,1:n)=Matr1(1:n,1:n)
           do ii=1,n
@@ -12925,10 +12928,10 @@ contains
 ! case of a homonuclear diatomic molecule, or when the Young operator is
 ! the identity written as P11) the spin-dependent quantities cannot be
 ! evaluated and are skipped.
-    do i=1,Glob_YOperatorStringLength-2
-      if (Glob_YOperatorString(i:i)=='P') then
-        if ((Glob_YOperatorString(i+1:i+1)=='1').or. &
-            (Glob_YOperatorString(i+2:i+2)=='1')) spinDependentValuesNeeded = 0
+    do i=1,Glob_YOperatorStrLen-2
+      if (Glob_YOperatorStrExp(i:i)=='P') then
+        if ((Glob_YOperatorStrExp(i+1:i+1)=='1').or. &
+            (Glob_YOperatorStrExp(i+2:i+2)=='1')) spinDependentValuesNeeded = 0
       endif
     enddo
 
@@ -13409,7 +13412,7 @@ contains
 
       call spinPreCalc(n, nFactorial, SziME, parityFactor, SSFmassChargeCoefficient,SSNCmassChargeCoefficient, &
             SOmassChargeCoefficient, AMMmassChargeCoefficient, AMMFinmassChargeCoefficient, AnihMassChargeCoefficient, ketYMatrix, &
-                       Glob_YOperatorString, positronPosition, numberOfSpinFunctions, spinFreeME, SiSjME, SSNCspinME)
+                       Glob_YOperatorStrExp, positronPosition, numberOfSpinFunctions, spinFreeME, SiSjME, SSNCspinME)
 
       ! changing global variables here, care
       deallocate(Glob_YHYMatr, Glob_YHYCoeff)

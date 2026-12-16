@@ -5,7 +5,7 @@ program main
 
 !Local variables
   integer        :: i,j
-  character(70)  :: ReadChar
+  character(Glob_IOFileHeadMaxStrLen)  :: ReadChar
   real(wp)    :: LineStrength
   real(wp)    :: OscillatorStrength
   real(wp)    :: DeltaE
@@ -27,8 +27,8 @@ program main
   call ProgramDataInit()
   if (Glob_ProcID==0) then
     write(*,*) ' '
-    write(*,*)'Young string L=0: ',Glob_YOperatorString0
-    write(*,*)'Young string L=1: ',Glob_YOperatorString1
+    write(*,*)'Young string L=0: ',trim(Glob_YOperatorString0)
+    write(*,*)'Young string L=1: ',trim(Glob_YOperatorString1)
   endif
   call ComputeSpinDep()
 

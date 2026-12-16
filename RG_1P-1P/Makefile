@@ -151,7 +151,7 @@ endif
 
 # Creating lists of objects for convenience
 
-export BARE_OBJS=wp_def_$(PREC).o globvars.o matelem.o workproc.o main.o spin.o
+export BARE_OBJS=wp_def_$(PREC).o globvars.o youngop.o matelem.o workproc.o main.o spin.o
 export OBJS=$(addprefix $(CONFIG)/,$(BARE_OBJS))
 
 .PHONY: release debug all clean cleaner cleanest cleandebug cleanrelease ptarg
@@ -207,13 +207,16 @@ $(CONFIG)/wp_def_$(PREC).o: $(SRC_DIR)/wp_def_$(PREC).f90
 $(CONFIG)/globvars.o: $(SRC_DIR)/globvars.f90 $(CONFIG)/wp_def_$(PREC).o
 	$(FC) $(FCFLAGS) $(MPICOMPFLAGS) -c $(SRC_DIR)/globvars.f90 -o $(CONFIG)/globvars.o
 
-$(CONFIG)/spin.o: $(SRC_DIR)/spin.f90 $(CONFIG)/globvars.o
+$(CONFIG)/youngop.o: $(SRC_DIR)/youngop.f90
+	$(FC) $(FCFLAGS) $(MPICOMPFLAGS) -c $(SRC_DIR)/youngop.f90 -o $(CONFIG)/youngop.o
+
+$(CONFIG)/spin.o: $(SRC_DIR)/spin.f90 $(CONFIG)/globvars.o $(CONFIG)/youngop.o
 	$(FC) $(FCFLAGS) $(MPICOMPFLAGS) -c $(SRC_DIR)/spin.f90 -o $(CONFIG)/spin.o
 
-$(CONFIG)/matelem.o: $(SRC_DIR)/matelem.f90 $(CONFIG)/globvars.o $(CONFIG)/spin.o
+$(CONFIG)/matelem.o: $(SRC_DIR)/matelem.f90 $(CONFIG)/globvars.o $(CONFIG)/youngop.o $(CONFIG)/spin.o
 	$(FC) $(FCFLAGS) $(MPICOMPFLAGS) -c $(SRC_DIR)/matelem.f90 -o $(CONFIG)/matelem.o
 
-$(CONFIG)/workproc.o: $(SRC_DIR)/workproc.f90 $(CONFIG)/matelem.o
+$(CONFIG)/workproc.o: $(SRC_DIR)/workproc.f90 $(CONFIG)/youngop.o $(CONFIG)/matelem.o
 	$(FC) $(FCFLAGS) $(MPICOMPFLAGS) -c $(SRC_DIR)/workproc.f90 -o $(CONFIG)/workproc.o
 
 $(CONFIG)/main.o: $(SRC_DIR)/main.f90 $(CONFIG)/workproc.o

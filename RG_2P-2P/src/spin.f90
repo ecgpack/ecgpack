@@ -1,5 +1,6 @@
 module spinStuff
   use globvars
+  use youngop
   implicit none
 
   ! 'primitive' -- a simple spin function with given value of S_z
@@ -20,7 +21,7 @@ module spinStuff
 
   !integer, parameter :: wp = kind(1.d0)
   real(kind = wp), parameter :: localEps = 1.d-14 ! numerical zero
-  integer, parameter :: maxLen = 255 ! fixed length of any string generated in the module
+  integer, parameter :: maxLen = Glob_YOperatorStrLen ! fixed length of any string generated in the module
 
 contains
 
@@ -68,9 +69,9 @@ contains
     particles = 0
     do i = 1, youngLen
       if (spatialYoung(i:i) == 'P') then
-        read(spatialYoung(i + 1: i + 1), *) j
+        j = YoungOpLabelToIndex(spatialYoung(i + 1: i + 1))
         particles(j) = particles(j) + 1
-        read(spatialYoung(i + 2: i + 2), *) j
+        j = YoungOpLabelToIndex(spatialYoung(i + 2: i + 2))
         particles(j) = particles(j) + 1
       endif
     enddo
@@ -1134,8 +1135,8 @@ contains
         endif
         Matr1=pairPermutations(1:n,1:n,1,1)
         do while (c1=='P')
-          read(YOpStr(j)(i+1:i+1),*) p
-          read(YOpStr(j)(i+2:i+2),*) q
+          p=YoungOpLabelToIndex(YOpStr(j)(i+1:i+1))
+          q=YoungOpLabelToIndex(YOpStr(j)(i+2:i+2))
           Matr2(1:n,1:n)=pairPermutations(1:n,1:n,p,q)
           Matr4(1:n,1:n)=Matr1(1:n,1:n)
           do ii=1,n
@@ -1306,7 +1307,7 @@ contains
     ! local variables
     integer :: i, j, cntr, norm
 
-    character(len = 255) :: finalString, primitiveString
+    character(len = maxLen) :: finalString, primitiveString
     character(len = 10) :: intString
 
     ! first we obtain the norm of our spin function

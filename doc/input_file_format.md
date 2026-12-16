@@ -5,6 +5,7 @@ Table of Contents:
 - [Basic structure of the input file](#basic-structure-of-the-input-file)
 - [Input file sections](#input-file-sections)
   - [Header](#header)
+    - [Young operator in the `SYMMETRY` line](#young-operator-in-the-symmetry-line)
   - [Command list](#command-list)
   - [History](#history)
   - [Basis functions](#basis-functions)
@@ -129,7 +130,7 @@ The description of all header keywords, in the order they appear in input file, 
 | `REPULSION_SCALING_PARAM_PLUS` | optional | This scaling parameter (default: `1.0`) is similar to `REPULSION_SCALING_PARAM`, but it scales only the repulsive interactions where both charges $q_i$ and $q_j$ are positive. <br> *Example* : `REPULSION_SCALING_PARAM_PLUS 0.99` |
 | `REPULSION_SCALING_PARAM_MINUS` | optional | This scaling parameter (default: `1.0`) is similar to `REPULSION_SCALING_PARAM`, but it scales only the repulsive interactions where both charges $q_i$ and $q_j$ are negative. Note that all three scaling parameters, `REPULSION_SCALING_PARAM`, `REPULSION_SCALING_PARAM_PLUS`, and `REPULSION_SCALING_PARAM_MINUS`, scale charge products independently, so all three can be applied. <br> *Example* : `REPULSION_SCALING_PARAM_MINUS 0.99` |
 | `ATTRACTION_SCALING_PARAM` | optional | Scaling parameter $\beta$ for all attractive interactions in the system (default: `1.0`). It works pretty much in the same way as `REPULSION_SCALING_PARAM` but for all negative/attractive products $q_i q_j$ in the system, i.e. it scales $q_i q_j \rightarrow \beta q_i q_j$.  <br> *Example* : `ATTRACTION_SCALING_PARAM 1.01`. |
-| `SYMMETRY` | required | The keyword is followed by a string that defines the Young projection operator for systems with identical particles. ECGPACK adopts spin-free formalism in the nonrelativistic calculations of the energy. The Young operator is a product of symmetrizers over all rows and antisymmetrizers over all columns of a suitable Young tableau. For the ground doublet state of lithium, a suitable Young diagram is $[ 2 \ 1]$ , which yields a symmetrizer over the first row `(1+P23)` and an antisymmetrizer over the first column `(1-P24)`. Here `Pij` denotes a pair permutation (transposition) of particles i and j. The Young operator becomes progressively more complicated for systems with a larger number of identical particles, but the structure in the form of the symmetrizer and antisymmetrizer (or, alternatively, in reverse order) remains. For example, for the doublet states of boron (a six-particle system; nucleus is particle 1, electrons are particles 2 through 6) with a Young diagram $[ 2^2 \ 1 ]$  a suitable expression for the Young operator is `(1+P23)(1+P45)(1-P24)(1-P26-P46)(1-P35)`. For the quartet states of boron with a Young diagram $[ 2 \ 1^3]$ the expression for the Young operator is `(1+P23)(1-P24)(1-P25-P45)(1-P26-P46-P56)`. If there is more than one set of identical particles in the system, the total Young operator is a product of Young operators for each set. For some systems there may be additional symmetry - e.g. charge conjugation - that can be enforced by choosing a proper expression for the Young operator. For example, for the ground state of the positronium molecule, where the first two particles are electrons and the third and fourth particles are positrons, a suitable expression is `(1+P13P24)(1+P34)(1+P12)`. <br> *Example* : `SYMMETRY (1+P23)(1-P24)(1-P25-P45)` |
+| `SYMMETRY` | required | The keyword is followed by a string that defines the Young projection operator for systems with identical particles. ECGPACK adopts spin-free formalism in the nonrelativistic calculations of the energy. The Young operator is a product of symmetrizers over all rows and antisymmetrizers over all columns of a suitable Young tableau. For the ground doublet state of lithium, a suitable Young diagram is $[ 2 \ 1]$ , which yields a symmetrizer over the first row `(1+P23)` and an antisymmetrizer over the first column `(1-P24)`. Here `Pij` denotes a pair permutation (transposition) of particles i and j, each of them given by a single digit; a permutation of particles whose numbers exceed 9 is written as `P_{i,j}`, e.g. `P_{5,12}`. The Young operator becomes progressively more complicated for systems with a larger number of identical particles, but the structure in the form of the symmetrizer and antisymmetrizer (or, alternatively, in reverse order) remains. For example, for the doublet states of boron (a six-particle system; nucleus is particle 1, electrons are particles 2 through 6) with a Young diagram $[ 2^2 \ 1 ]$  a suitable expression for the Young operator is `(1+P23)(1+P45)(1-P24)(1-P26-P46)(1-P35)`. For the quartet states of boron with a Young diagram $[ 2 \ 1^3]$ the expression for the Young operator is `(1+P23)(1-P24)(1-P25-P45)(1-P26-P46-P56)`. If there is more than one set of identical particles in the system, the total Young operator is a product of Young operators for each set. For some systems there may be additional symmetry - e.g. charge conjugation - that can be enforced by choosing a proper expression for the Young operator. For example, for the ground state of the positronium molecule, where the first two particles are electrons and the third and fourth particles are positrons, a suitable expression is `(1+P13P24)(1+P34)(1+P12)`. Typing such expressions becomes tedious as the number of particles grows, so the Young operator can also be assembled from symmetrizers and antisymmetrizers over sets of particles (e.g. `S23*A245`) and from multiplicity keywords (e.g. `triplet_{2:5}`, or `atom-triplet` for an atom). The complete description of the notation is given in subsection [Young operator in the `SYMMETRY` line](#young-operator-in-the-symmetry-line) below. <br> *Examples* : `SYMMETRY (1+P23)(1-P24)(1-P25-P45)`, `SYMMETRY S23*A245`, `SYMMETRY atom-triplet` (three equivalent ways to define the same operator) |
 | `BASIS_SIZE` | required | Indicates the current size of the basis. In new calculations it should be set to zero. <br> *Example* : `BASIS_SIZE  100`. |
 | `CURRENT_ENERGY` | required | The value of the current energy for the basis stored in the input file. In new calculations that start from scratch this should be set to some very large value, e.g. 1.0E30. <br> *Example* : `CURRENT_ENERGY -0.7477376516187604E+01` |
 | `WHICH_EIGENVALUE` | required | Specifies which energy eigenvalue should be targeted in the calculations. 1 means the lowest, 2 means the second lowest, etc. Note that this parameter matters only if the LAPACK eigenvalue solver is used (see the next subsection for more details on that). If the inverse iteration eigenvalue solver is used this parameter can be anything. Also note that if the LAPACK eigensolver is used the value specified by `WHICH_EIGENVALUE` cannot exceed the current size of the basis. Therefore, when initiating calculations of the $k$-th excited state one must first generate or copy a basis containing at least $k+1$ ECG basis functions for the ground (or some lower excited state) and then switch to the eigenvalue number $k$ . <br> *Example* : `WHICH_EIGENVALUE 2` |
@@ -140,6 +141,109 @@ The description of all header keywords, in the order they appear in input file, 
 | `WORST_EIGVAL_TOL` | required | The value of the worst relative accuracy obtained by the inverse iteration eigenvalue solver in the course of the entire calculation since it started from scratch or since this value was reset. This value does not change anything and is used for monitoring only. <br> *Example* : `WORST_EIGVAL_TOL 0.9999931369150333E-12` |
 | `RANDOM_SEED` | optional | Selects how the random number generators used for the stochastic selection of new basis functions are seeded. The keyword is followed by one of three values: an integer, which is used as the seed (e.g. `RANDOM_SEED 5971`); `ECG_RND_SEED`, which means that the seed is the integer stored in the environment variable of the same name (e.g. `export ECG_RND_SEED=5971` before `mpirun`; if the variable is not set or does not hold an integer, the program prints a warning and falls back to the system clock); or `SYSTEM_CLOCK`, which derives the seed from the system clock. `SYSTEM_CLOCK` is the default when the line is absent. Any other value stops the program with an error. The seed actually used is always printed at the start of the run (e.g. `Random seed: 15503172 (from SYSTEM_CLOCK)`), so a run seeded from the clock can be repeated by putting that value after `RANDOM_SEED`. The line is written back to the saved input files exactly as it was read (`ECG_RND_SEED` stays `ECG_RND_SEED`, not the value of the variable), and it is not written if it was absent. See [Reproducible basis generation](#reproducible-basis-generation) below. <br> *Example* : `RANDOM_SEED 5971` |
 | `GENERATOR_PARAM` | required | List of three parameters (let us call them $p_1$ , $p_2$ , and $p_3$ ) which define the shape of the master distribution used at the stage of stochastic selection of new basis functions. This master distribution is a sum of two distributions: one comes with a weight factor of $p_1$ (so that the first supplied parameter must lie between `0.0` and `1.0`), the other with a weight factor $1-p_1$ . The first distribution samples independently each nonlinear variational parameter $\alpha_i$ of existing basis functions (based on a normal distribution centered at $a_i$ and width given by $a_i p_2$ ). The second distribution samples all nonlinear parameters of a new basis function by scaling the parameters of an existing function by $s$ , where $s$ is distributed normally with a center at $1.0$ and width given by $p_3$ (negative values of $s$ are discarded). <br> *Example* :  `GENERATOR_PARAM  0.7 1.0 3.0` |
+
+#### Young operator in the `SYMMETRY` line
+
+Everything that follows the keyword `SYMMETRY`, up to the end of the line, is the expression of the Young operator. Blanks can be put anywhere in the expression (including inside the curly brackets described below); they are ignored. Nothing else, such as a comment, may follow the expression on that line. The line can be up to 1022 characters long.
+
+**General form.** The expression is a product of factors. A factor that is a sum must be enclosed in round brackets; round brackets cannot be nested. Each term of a sum consists of an optional positive integer coefficient followed by any number of pair permutations, so that `1`, `P23`, `P13P24`, and `2*P24*P25` are all valid terms (the coefficient, if present, must come first in the term). The multiplication sign `*` between factors, between permutations, and after a coefficient is optional. If the entire operator is a single sum, the round brackets can be dropped. Examples of valid expressions:
+
+```
+1
+(1)
+1+P23
+(1+P23)(1-P24)
+(1+P23) * (1-P24) * (1-P25-P45)
+(1+P13P24)(1+P34)(1+P12)
+(2-2*P24-2*P25+2*P24*P25-2*P45+2*P24*P45)
+```
+
+**Pair permutations.** A permutation (transposition) of two particles can be written in two ways:
+
+| Notation | Meaning | Examples |
+| :--- | :--- | :--- |
+| `Pij` | Permutation of particles $i$ and $j$, where each of $i$ and $j$ is a single digit from 1 to 9. | `P23`, `P49` |
+| `P_{i,j}` | Permutation of particles $i$ and $j$, which can be any particle numbers. The underscore, the curly brackets, and the comma are all required, and nothing but two integers and a comma (and, optionally, blanks) may appear inside the curly brackets. | `P_{5,12}`, `P_{13,11}`, `P_{2,3}` |
+
+The two notations can be mixed freely, e.g. `(1+P23)(1-P24-P_{3,10}*P_{4,11})`. For particle numbers below 10 they are equivalent: `P_{2,3}` is the same as `P23`. A particle number cannot exceed the number of particles in the system.
+
+**Sets of particles.** The constructs described next act on a set of particles. A set is given either by single digits that directly follow the name of the construct (e.g. `S234`; this is possible only if all particle numbers are below 10), or by a list in curly brackets preceded by an underscore. The items of the list are separated by commas, and each item is either a particle number or a range `i:j`, which stands for all particles from $i$ to $j$ (with $i \le j$). For example, `{5,3,12}` is the set of particles 5, 3, and 12, `{2:4}` is the set of particles 2, 3, and 4, and `{2,3,7:9}` is the set of particles 2, 3, 7, 8, and 9. A particle can appear in a set only once.
+
+**Symmetrizers and antisymmetrizers.** `S` followed by a set denotes the symmetrizer over that set (the sum of all permutations of its particles), and `A` followed by a set denotes the antisymmetrizer (the same sum, in which every odd permutation enters with the minus sign). The program replaces each of them with a product of factors that contain pair permutations:
+
+| Notation | Equivalent expression |
+| :--- | :--- |
+| `S12` | `(1+P12)` |
+| `S123` | `(1+P12)(1+P13+P23)` |
+| `S1234` | `(1+P12)(1+P13+P23)(1+P14+P24+P34)` |
+| `A12` | `(1-P12)` |
+| `A123` | `(1-P12)(1-P13-P23)` |
+| `A1234` | `(1-P12)(1-P13-P23)(1-P14-P24-P34)` |
+| `S_{5,3,12}` | `(1+P53)(1+P_{5,12}+P_{3,12})` |
+| `A_{4,3,6,2}` | `(1-P43)(1-P46-P36)(1-P42-P32-P62)` |
+| `S_{2:4}` | `(1+P23)(1+P24+P34)` |
+| `A_{6:11}` | antisymmetrizer over particles 6, 7, 8, 9, 10, and 11 |
+
+In general, for the set $a_1, a_2, \ldots, a_k$ the $m$-th factor of the product is $1 \pm P_{a_1 a_{m+1}} \pm P_{a_2 a_{m+1}} \pm \ldots \pm P_{a_m a_{m+1}}$, where $m=1,\ldots,k-1$. The order in which the particles of the set are listed changes the way the product looks, but not the operator itself.
+
+**Multiplicity keywords.** For a set of identical particles with spin 1/2 (e.g. electrons) the Young operator of a state with a given total spin can be requested with one of the keywords `singlet`, `doublet`, `triplet`, `quartet`, `quintet`, `sextet`, `septet`, `octet`, and `nonet` followed by the set of particles in curly brackets, e.g. `singlet_{1,2}`, `doublet_{2,3,4}`, `triplet_{2:5}`, `quartet_{2:6}`. The keywords must be typed in lower case. For $k$ particles and multiplicity $M=2S+1$ the Young tableau has $(k-M+1)/2$ rows of length two and $M-1$ rows of length one. The rows of length two are filled with consecutive pairs of particles, in the order they are listed in the set, and the remaining particles form the rows of length one. The operator is the product of the symmetrizers over the rows followed by the antisymmetrizers over the first and over the second column:
+
+| Notation | Equivalent expression |
+| :--- | :--- |
+| `singlet_{1,2}` or `singlet_{1:2}` | `(1+P12)` |
+| `triplet_{1,2}` | `(1-P12)` |
+| `doublet_{2,3,4}` or `doublet_{2:4}` | `(1+P23)(1-P24)` |
+| `quartet_{2:4}` | `(1-P23)(1-P24-P34)` |
+| `singlet_{3:6}` | `(1+P34)(1+P56)(1-P35)(1-P46)` |
+| `singlet_{2,3,5,12}` | `(1+P23)(1+P_{5,12})(1-P25)(1-P_{3,12})` |
+| `triplet_{2:5}` | `(1+P23)(1-P24)(1-P25-P45)` |
+| `doublet_{2:6}` | `(1+P23)(1+P45)(1-P24)(1-P26-P46)(1-P35)` |
+| `quartet_{2:6}` or `quartet_{2,3,4,5,6}` | `(1+P23)(1-P24)(1-P25-P45)(1-P26-P46-P56)` |
+| `doublet_{3}` | `1` (a single particle: nothing to symmetrize) |
+
+A keyword can only be applied to a number of particles for which such a spin state exists: $k \ge M-1$, and $k-M+1$ must be even (e.g. `quartet_{2,3}` and `doublet_{2,3}` are errors). Because consecutive particles of the set are paired, the order of the particles in the set matters: `singlet_{2,3,4,5}` symmetrizes the pairs (2,3) and (4,5), while `singlet_{2,4,3,5}` symmetrizes the pairs (2,4) and (3,5). Both operators correspond to the same Young diagram (the same total spin), but they are not identical.
+
+**Atomic keywords.** For atoms and atomic ions, in which particle 1 is the nucleus and all other particles are electrons, the Young operator can be given with a single keyword: `atom-singlet`, `atom-doublet`, `atom-triplet`, `atom-quartet`, `atom-quintet`, `atom-sextet`, `atom-septet`, `atom-octet`, or `atom-nonet` (an underscore can be used in place of the hyphen, e.g. `atom_singlet`). For a system of $N$ particles `atom-triplet` is the same as `triplet_{2:N}`, and likewise for the other multiplicities. For example, `atom-doublet` stands for `(1+P23)(1-P24)` in the case of lithium (4 particles) and for `(1+P23)(1+P45)(1-P24)(1-P26-P46)(1-P35)` in the case of boron (6 particles). These are the same keywords, and the same operators, that the script `ecgpack_input_file_generator.py` produces with its default settings. An atomic keyword must be the only thing in the `SYMMETRY` line; it cannot be combined with anything else. The atomic keywords are not available for the `PG_0S` and `PG_1P` basis types, where particles 1 and 2 are the heavy particles: there the program stops with error `EC0118`, and a construct such as `singlet_{3:4}` should be used instead.
+
+**Combining the constructs.** Symmetrizers, antisymmetrizers, and multiplicity keywords can be multiplied by each other, by factors in round brackets, by permutations, and by an integer coefficient. Enclosing a single construct in round brackets is allowed but not necessary. They cannot, however, be added to or subtracted from anything (e.g. `(1+S23)` is an error), because each of them is a product of factors in itself. For example, the following lines all define the same operator `(1+P23)(1-P24)(1-P25-P45)` (the last one does so for a system of five particles):
+
+```
+ SYMMETRY  (1+P23)(1-P24)(1-P25-P45)
+ SYMMETRY  (S23)(A245)
+ SYMMETRY  S23*A245
+ SYMMETRY  S23 * A24 * (1 - P25 - P_{4,5})
+ SYMMETRY  triplet_{2:5}
+ SYMMETRY  atom-triplet
+```
+
+For a system with several groups of identical particles the operators of the groups are simply multiplied, e.g.
+
+```
+ SYMMETRY  singlet_{1:2}*triplet_{3,4}*S567
+```
+
+which is equivalent to `(1+P12)(1-P34)(1+P56)(1+P57+P67)`.
+
+**What the program does with the expression.** When the header is read, the program checks the expression and replaces all symmetrizers, antisymmetrizers, and multiplicity keywords with the corresponding products of factors. If any of them is present, the resulting expanded form is printed right after the echo of the `SYMMETRY` line, e.g.
+
+```
+ SYMMETRY atom-triplet
+ Expanded form of the Young operator: (1+P23)(1-P24)(1-P25-P45)
+```
+
+It is always a good idea to look at this line and at the number of terms in the Young operator, which is printed shortly after it. The factors are then multiplied out and like terms are combined, exactly as it is done for an operator that is typed explicitly. Keep in mind that a symmetrizer or an antisymmetrizer over $k$ particles contains $k!$ terms, so the cost of calculations grows very rapidly with the size of the sets.
+
+Whenever the program saves the input/output file or a wave function file, the `SYMMETRY` line is written exactly as it was given in the original file (only the leading and trailing blanks are removed). For example, if the operator was given as `S234`, it is saved as `S234`, not as `(1+P23)(1+P24+P34)`. The wave function files read by the off-diagonal matrix-element codes may therefore contain any of the notations described here, and the Young operators of the two states do not have to be written in the same way.
+
+**Errors.** If the expression cannot be interpreted, the program prints a message that explains what is wrong, reports the line number, and stops. The error codes are:
+
+| Code | Meaning |
+| :--- | :--- |
+| `EC0115` | Wrong symbol or wrong syntax, e.g. a symbol that cannot appear in the expression, an unknown keyword, a keyword without a set of particles, a sum outside round brackets, or a misplaced coefficient. |
+| `EC0116` | Wrong use of round brackets: they are not balanced or are nested. |
+| `EC0117` | Wrong particle label: it is zero, exceeds the number of particles, or appears twice in a set; or the first number of a range `i:j` is greater than the second one. |
+| `EC0118` | Wrong use of a multiplicity keyword: the spin state does not exist for the given number of particles, an atomic keyword is combined with something else, or an atomic keyword is used with the `PG_0S` or `PG_1P` basis type. |
+| `EC0119` | The `SYMMETRY` line, or the expanded form of the operator, is longer than 1022 characters. |
 
 ### Command list
 
@@ -265,7 +369,7 @@ Computes expectation values for the current basis.
 | `I` | character | Eigenvalue solver type, `G`, `I`, or `Q` (see the note above). |
 | `5` | integer | Current basis size (must match the actual basis size). |
 
-In the `RG_*` and `CG_0S` codes the spin-dependent quantities are skipped when particle 1 (the reference particle) is involved in the `SYMMETRY` operator, as in the case of a homonuclear diatomic molecule, e.g. `(1+P34)(1+P12)`, or when the operator is the identity written as `(P11)`; a message is printed when that happens.
+In the `RG_*` and `CG_0S` codes the spin-dependent quantities are skipped when particle 1 (the reference particle) is involved in the `SYMMETRY` operator, as in the case of a homonuclear diatomic molecule, e.g. `(1+P34)(1+P12)` (or, equivalently, `S34*S12`), or when the operator is the identity written as `(P11)`; a message is printed when that happens.
 
 In the `CG_0S` code the list of expectation values is the same as in `RG_0S` with one exception: the semi-relativistic kinetic energy is not computed (with complex Gaussians it requires the modified Bessel function of a complex argument).
 
@@ -515,7 +619,7 @@ The complex Gaussian basis `CG_0S` has twice as many Gaussian nonlinear paramete
 
 When a large basis needs to be generated it requires multiple actions (e.g. basis enlargements `BASIS_ENL` and cyclic optimizations `OPT_CYCLE`) that need to be repeated routinely. It may be tedious to manually write the sequence of corresponding commands and their multiple arguments. For this reason it is convenient to create a simple utility that creates a desired list of commands, or, even better, prepares a ready-to-use input file `inout.txt` to initiate calculations from scratch.
 
-Directory `ecgpack/utilities/input_file_manipulation` contains a Python script `ecgpack_input_file_generator.py` that can be invoked to generate an input file for a desired system with a long list of repeated actions. One can modify this script as needed.
+Directory `ecgpack/utilities/input_file_manipulation` contains a Python script `ecgpack_input_file_generator.py` that can be invoked to generate an input file for a desired system with a long list of repeated actions. One can modify this script as needed. When the permutational symmetry is passed to the script as one of the keywords `atom-singlet`, ..., `atom-nonet`, the script writes the corresponding Young operator to the `SYMMETRY` line explicitly (it does so for systems of up to 9 particles). The same keywords can also be typed in the `SYMMETRY` line directly (see [Young operator in the `SYMMETRY` line](#young-operator-in-the-symmetry-line)).
 
 ## Reproducible basis generation
 
@@ -537,3 +641,5 @@ As the program saves/overwrites the input file `inout.txt` regularly when the ba
 It should be kept in mind, however, that saving a Hessian in the case of large basis sets may take an enormous amount of disk space. So this option should be used with caution.
 
 If the Hessian was not saved, the full optimization will still resume, but it may not proceed as efficiently as it was proceeding before termination because the information about the Hessian approximation that was built previously was lost.
+
+When a calculation is restarted, the program goes through the same list of commands from the beginning. The commands that belong to the stages completed earlier are skipped without any message: a `BASIS_ENL` command whose final basis size has already been reached, and `OPT_CYCLE`, `FULL_OPT1`, and `SAVE_FILE` commands whose basis size (the first integer argument) is smaller than the current basis size. A `FULL_OPT1` command is reported as incorrect (error `EC0003`) only if its basis size is larger than the current one, or if its range of functions is inconsistent with its basis size.

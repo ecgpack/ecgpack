@@ -4,6 +4,7 @@ MODULE workproc
   USE misc
   USE linalg
   USE globvars
+  USE youngop
 #ifdef USE_CUDA
   USE gpu_backend, ONLY: gpu_eig_active, gpu_dsygvx
 #endif
@@ -186,7 +187,7 @@ CONTAINS
 
     ! Packing buffer used to broadcast CHARACTER data as INTEGER.
     ! Sized for the longest item that passes through it.
-    INTEGER :: WorkInt(MAX(MAX(Glob_YOperatorStringLength, 20), &
+    INTEGER :: WorkInt(MAX(MAX(Glob_YOperatorStrLen, 20), &
                            Glob_FileNameLength))
 
     ! Packing buffers for broadcasting the derived-type history array
@@ -197,9 +198,12 @@ CONTAINS
     INTEGER :: j1, j2, j3, j4  ! trimmed file-name lengths
     INTEGER :: Line            ! current line number, for messages
 
-    CHARACTER(70)  :: ReadChar       ! field label of the current record
+    CHARACTER(Glob_IOFileHeadMaxStrLen) :: ReadChar       ! field label of the current record
     CHARACTER(5)   :: ReadBasisType  ! tag from the optional BASIS_TYPE line
-    CHARACTER(256) :: ReadLine       ! whole-record buffer
+    CHARACTER(Glob_IOFileHeadMaxStrLen) :: ReadLine       ! whole-record buffer
+    CHARACTER(YoungOpErrMsgLen) :: YOpErrMsg              ! error message of module youngop
+
+    LOGICAL :: YOpShorthand     ! .TRUE. if the Young operator uses shorthand constructs
 
     LOGICAL :: ErrorInDataFile  ! .TRUE. if a fatal error was found
     LOGICAL :: IsBBOPStep       ! loop control for counting BBOP steps
@@ -512,42 +516,69 @@ CONTAINS
 
 
     !==================================================================
-    ! SYMMETRY - the Young operator string
+    ! SYMMETRY - the Young operator
     !==================================================================
-    ! The string encodes the Young operator that fixes the permutational
-    ! symmetry of the wave function.
+    ! The expression encodes the Young operator that fixes the
+    ! permutational symmetry of the wave function.
     !
-    ! CHARACTER data is not broadcast directly here: each character is
-    ! converted to its ICHAR code, the integer array is broadcast, and
-    ! CHAR converts it back on every rank.
+    ! The line is read as a whole, because the expression may contain
+    ! commas and blanks, which would end a list-directed read.
+    ! Glob_YOperatorString receives the expression exactly as it is in
+    ! the file (this is the form in which the program writes it back),
+    ! while Glob_YOperatorStrExp receives its expanded form, which is
+    ! the one the program works with. Module youngop checks and expands
+    ! the expression; an empty or wrong expression stops the run here.
+    ! The keywords atom-singlet, atom-doublet, etc. are switched off
+    ! (third argument of YoungOpExpand): they imply that particle 1 is
+    ! the only heavy particle, while here particles 1 and 2 are heavy.
+    !
+    ! The expression as read is not broadcast as CHARACTER data: each
+    ! character is converted to its ICHAR code, the integer array is
+    ! broadcast, and CHAR converts it back on every rank. The expanded
+    ! form is broadcast directly as CHARACTER data.
     !------------------------------------------------------------------
     IF (Glob_ProcID == 0) THEN
-      READ(1, *, IOSTAT=ReadErr) ReadChar, Glob_YOperatorString
+      ReadChar = ' '
+      YOpErrMsg = ' '
+      YOpShorthand = .FALSE.
+      READ(1, '(A)', IOSTAT=ReadErr) ReadLine
+      IF (ReadErr == 0) CALL YoungOpSplitLine(ReadLine, ReadChar, Glob_YOperatorString, YOpErrMsg)
       CALL CheckHeaderLine(ReadErr, ReadChar, 'SYMMETRY', Line+1)
+      IF (YOpErrMsg == ' ') CALL YoungOpExpand(Glob_YOperatorString, Glob_n+1, .FALSE., &
+                                               Glob_YOperatorStrExp, YOpShorthand, YOpErrMsg)
+
+      IF (YOpErrMsg /= ' ') THEN
+        CALL YoungOpPrintMsg(6, YOpErrMsg)
+        WRITE(*, *) 'The error is in the data file, line ', Line+1
+        FLUSH(6)
+        CALL MPI_Abort(MPI_COMM_WORLD, 1, Glob_MPIErrCode)  ! stop
+      ENDIF
+
       j = LEN_TRIM(Glob_YOperatorString)
       IF (Verbose >= 2) WRITE(*, '(1x,a8)', ADVANCE='no') ReadChar(1:8)
       IF (Verbose >= 2) CALL writestringadv(6, Glob_YOperatorString, j)
-      Line = Line + 1
 
-      ! An empty Young operator leaves the symmetry undefined.
-      IF (j == 0) THEN
-        WRITE(*, *) 'Error EC0216 in data file, line ', Line
-        IF (Verbose >= 2) WRITE(*, *) 'The SYMMETRY line carries an empty Young operator string.'
-        ErrorInDataFile = .TRUE.
+      IF (YOpShorthand .AND. (Verbose >= 2)) THEN
+        CALL YoungOpToText(Glob_YOperatorStrExp, ReadLine)
+        WRITE(*, '(1x,a,a)') 'Expanded form of the Young operator: ', TRIM(ReadLine)
       ENDIF
 
+      Line = Line + 1
     ENDIF
 
-    DO i = 1, Glob_YOperatorStringLength
+    DO i = 1, Glob_YOperatorStrLen
       WorkInt(i) = ICHAR(Glob_YOperatorString(i:i))
     ENDDO
 
-    CALL MPI_BCAST(WorkInt, Glob_YOperatorStringLength, MPI_INTEGER, 0, &
+    CALL MPI_BCAST(WorkInt, Glob_YOperatorStrLen, MPI_INTEGER, 0, &
                    MPI_COMM_WORLD, Glob_MPIErrCode)
 
-    DO i = 1, Glob_YOperatorStringLength
+    DO i = 1, Glob_YOperatorStrLen
       Glob_YOperatorString(i:i) = CHAR(WorkInt(i))
     ENDDO
+
+    CALL MPI_BCAST(Glob_YOperatorStrExp, Glob_YOperatorStrLen, MPI_CHARACTER, 0, &
+                   MPI_COMM_WORLD, Glob_MPIErrCode)
 
 
     !==================================================================
@@ -2087,7 +2118,7 @@ CONTAINS
     ! and Glob_ChargeMatrix (the 1..n form matelem reads); Glob_MassMatrix;
     ! Glob_bvc; the pair transpositions Glob_Transposit; the Young operator
     ! Y and Y^{+}Y (Glob_YMatr/Glob_YCoeff/Glob_NumYTerms and the YHY
-    ! counterparts) parsed from Glob_YOperatorString, e.g. (1+P34)(1-P12);
+    ! counterparts) parsed from Glob_YOperatorStrExp, e.g. (1+P34)(1-P12);
     ! the identical-particle sets and equivalent pairs (Glob_IdentPartList,
     ! Glob_EqvPairList and their counts).
     !
@@ -2128,7 +2159,7 @@ CONTAINS
     INTEGER, ALLOCATABLE, DIMENSION(:)       :: IdentParticleSet
     INTEGER, ALLOCATABLE, DIMENSION(:, :)    :: IdentPseudoPartPairSet
 
-    CHARACTER(Glob_YOperatorStringLength), ALLOCATABLE, DIMENSION(:) :: YOpStr, YHOpStr
+    CHARACTER(Glob_YOperatorStrLen), ALLOCATABLE, DIMENSION(:) :: YOpStr, YHOpStr
 
 
     IF ((Glob_ProcID == 0) .AND. (Verbose >= 2)) WRITE(*, *) 'Initializing program data'
@@ -2324,72 +2355,36 @@ CONTAINS
 
 
     !==================================================================
-    ! Young operator, stage 1: strip blanks and multiplication signs
+    ! Young operator, stage 1: the expanded form
     !==================================================================
-    ! Every removal shifts the tail of the string left by one and blanks
-    ! the vacated position, so the string stays contiguous.
+    ! The operator is built from Glob_YOperatorStrExp, the expanded form
+    ! of the expression given in the SYMMETRY line (the expression
+    ! itself is kept in Glob_YOperatorString). ReadIOFile has obtained
+    ! it by means of module youngop, which has also checked the
+    ! expression. The expanded form is a product of factors, every one
+    ! of them in round brackets; it holds neither blanks nor
+    ! multiplication signs, and each particle label in it is a single
+    ! character (see YoungOpLabelToIndex).
     !------------------------------------------------------------------
-    StrLen = LEN_TRIM(Glob_YOperatorString)
-
-    DO i = 1, StrLen
-      c1 = Glob_YOperatorString(i:i)
-      IF ((c1 == ' ') .OR. (c1 == '*')) THEN
-        DO j = i, StrLen-1
-          Glob_YOperatorString(j:j) = Glob_YOperatorString(j+1:j+1)
-        ENDDO
-        Glob_YOperatorString(j:j) = ' '
-      ENDIF
-    ENDDO
-
-    StrLen = LEN_TRIM(Glob_YOperatorString)
+    StrLen = LEN_TRIM(Glob_YOperatorStrExp)
 
 
     !==================================================================
-    ! Young operator, stage 2: reject illegal symbols
+    ! Young operator, stage 2: count the brackets
     !==================================================================
-    ! Only digits, 'P', the signs, '*' and the two brackets are legal.
-    ! Anything else means the expression cannot be parsed, so stop here
-    ! rather than build a wrong operator.
-    !------------------------------------------------------------------
-    DO i = 1, StrLen
-
-      c1 = Glob_YOperatorString(i:i)
-
-      IF ((c1 /= '1') .AND. (c1 /= '2') .AND. (c1 /= '3') .AND. (c1 /= '4') .AND. (c1 /= '5') .AND. &
-          (c1 /= '6') .AND. (c1 /= '7') .AND. (c1 /= '8') .AND. (c1 /= '9') .AND. (c1 /= '0') .AND. &
-          (c1 /= 'P') .AND. (c1 /= '+') .AND. (c1 /= '-') .AND. (c1 /= '*') .AND. (c1 /= ')') .AND. &
-          (c1 /= '(')) THEN
-        WRITE(*, *) 'Error EC0115 in ProgramDataInit: the Young operator expression'
-        WRITE(*, *) 'contains wrong symbols'
-        CALL MPI_Abort(MPI_COMM_WORLD, 1, Glob_MPIErrCode)  ! stop
-      ENDIF
-
-    ENDDO
-
-
-    !==================================================================
-    ! Young operator, stage 3: check that the brackets balance
-    !==================================================================
-    ! R also ends up holding the number of bracketed factors, which the
-    ! next stage needs.
+    ! R is the number of bracketed factors, which the next stage needs.
     !------------------------------------------------------------------
     L = 0
     R = 0
 
     DO i = 1, StrLen
-      IF (Glob_YOperatorString(i:i) == ')') R = R+1
-      IF (Glob_YOperatorString(i:i) == '(') L = L+1
+      IF (Glob_YOperatorStrExp(i:i) == ')') R = R+1
+      IF (Glob_YOperatorStrExp(i:i) == '(') L = L+1
     ENDDO
-
-    IF (R /= L) THEN
-      WRITE(*, *) 'Error EC0116 in ProgramDataInit: the numer of left and right brackets in the'
-      WRITE(*, *) 'Young operator is different'
-      CALL MPI_Abort(MPI_COMM_WORLD, 1, Glob_MPIErrCode)  ! stop
-    ENDIF
 
 
     !==================================================================
-    ! Young operator, stage 4: count the factors
+    ! Young operator, stage 3: count the factors
     !==================================================================
     ! NumFactY is the number of factors in the Young operator,
     ! FirstLPos is the position of the first left bracket,
@@ -2402,8 +2397,8 @@ CONTAINS
     !------------------------------------------------------------------
     IF (R /= 0) THEN
 
-      FirstLPos = SCAN(Glob_YOperatorString(1:StrLen), '(')
-      LastRPos = SCAN(Glob_YOperatorString(1:StrLen), ')', BACK=.TRUE.)
+      FirstLPos = SCAN(Glob_YOperatorStrExp(1:StrLen), '(')
+      LastRPos = SCAN(Glob_YOperatorStrExp(1:StrLen), ')', BACK=.TRUE.)
       NumFactY = R
       i = 0
 
@@ -2411,14 +2406,14 @@ CONTAINS
 
         k = 0
         i = i+1
-        c1 = Glob_YOperatorString(i:i)
+        c1 = Glob_YOperatorStrExp(i:i)
 
         ! Walk up to the next '(' - a non-'*' character on the way
         ! means there is an unbracketed factor here.
         DO WHILE (c1 /= '(')
           IF (c1 /= '*') k = 1
           i = i+1
-          c1 = Glob_YOperatorString(i:i)
+          c1 = Glob_YOperatorStrExp(i:i)
         ENDDO
 
         IF (k == 1) NumFactY = NumFactY+1
@@ -2426,13 +2421,13 @@ CONTAINS
         ! Skip to the matching ')'
         DO WHILE (c1 /= ')')
           i = i+1
-          c1 = Glob_YOperatorString(i:i)
+          c1 = Glob_YOperatorStrExp(i:i)
         ENDDO
 
       ENDDO
 
       ! A trailing unbracketed factor
-      IF (Glob_YOperatorString(StrLen:StrLen) /= ')') NumFactY = NumFactY+1
+      IF (Glob_YOperatorStrExp(StrLen:StrLen) /= ')') NumFactY = NumFactY+1
 
     ELSE
 
@@ -2442,7 +2437,7 @@ CONTAINS
 
 
     !==================================================================
-    ! Young operator, stage 5: split into one factor per YOpStr entry
+    ! Young operator, stage 4: split into one factor per YOpStr entry
     !==================================================================
     ! Each entry of YOpStr holds exactly one factor with the brackets
     ! removed. A '+' or '-' is prefixed to the first term of a factor
@@ -2459,13 +2454,13 @@ CONTAINS
     IF (R == 0) THEN
 
       ! No brackets at all - the whole string is a single factor.
-      c1 = Glob_YOperatorString(1:1)
+      c1 = Glob_YOperatorStrExp(1:1)
 
       IF ((c1 /= '+') .OR. (c1 /= '-')) THEN
         YOpStr(1)(1:1) = '+'
-        YOpStr(1)(2:StrLen+1) = Glob_YOperatorString(1:StrLen)
+        YOpStr(1)(2:StrLen+1) = Glob_YOperatorStrExp(1:StrLen)
       ELSE
-        YOpStr(1)(1:StrLen) = Glob_YOperatorString(1:StrLen)
+        YOpStr(1)(1:StrLen) = Glob_YOperatorStrExp(1:StrLen)
       ENDIF
 
     ELSE
@@ -2474,7 +2469,7 @@ CONTAINS
       k = 1
       p = i
       q = 0
-      c1 = Glob_YOperatorString(i:i)
+      c1 = Glob_YOperatorStrExp(i:i)
 
       ! Leading unbracketed factor, if any
       IF ((c1 /= '(') .AND. (c1 /= '+') .AND. (c1 /= '-')) THEN
@@ -2482,12 +2477,12 @@ CONTAINS
         YOpStr(k)(1:1) = '+'
       ENDIF
 
-      DO WHILE (Glob_YOperatorString(i:i) /= '(')
+      DO WHILE (Glob_YOperatorStrExp(i:i) /= '(')
         i = i+1
       ENDDO
 
       IF (i > 1) THEN
-        YOpStr(k)(p+q:i-1+q) = Glob_YOperatorString(p:i-1)
+        YOpStr(k)(p+q:i-1+q) = Glob_YOperatorStrExp(p:i-1)
         ! if (YOpStr(k)(i-1+q:i-1+q)=='*') YOpStr(k)(i-1+q:i-1+q)=' '
         k = k+1
       ENDIF
@@ -2498,25 +2493,25 @@ CONTAINS
         i = i+1
         p = i
         q = 0
-        c1 = Glob_YOperatorString(i:i)
+        c1 = Glob_YOperatorStrExp(i:i)
 
         IF ((c1 /= ')') .AND. (c1 /= '+') .AND. (c1 /= '-')) THEN
           q = 1
           YOpStr(k)(1:1) = '+'
         ENDIF
 
-        DO WHILE (Glob_YOperatorString(i:i) /= ')')
+        DO WHILE (Glob_YOperatorStrExp(i:i) /= ')')
           i = i+1
         ENDDO
 
-        YOpStr(k)(1+q:i+q-p) = Glob_YOperatorString(p:i-1)
+        YOpStr(k)(1+q:i+q-p) = Glob_YOperatorStrExp(p:i-1)
         k = k+1
         i = i+1
-        c1 = Glob_YOperatorString(i:i)
+        c1 = Glob_YOperatorStrExp(i:i)
 
         IF (c1 == '*') THEN
           i = i+1
-          c1 = Glob_YOperatorString(i:i)
+          c1 = Glob_YOperatorStrExp(i:i)
         ENDIF
 
         ! An unbracketed factor sitting between this group and the next
@@ -2525,9 +2520,9 @@ CONTAINS
           YOpStr(k)(1:1) = '+'
           DO WHILE ((c1 /= '(') .AND. (c1 /= ' '))
             i = i+1
-            c1 = Glob_YOperatorString(i:i)
+            c1 = Glob_YOperatorStrExp(i:i)
           ENDDO
-          YOpStr(k)(2:i+1-p) = Glob_YOperatorString(p:i-1)
+          YOpStr(k)(2:i+1-p) = Glob_YOperatorStrExp(p:i-1)
           k = k+1
         ENDIF
 
@@ -2543,7 +2538,7 @@ CONTAINS
 
 
     !==================================================================
-    ! Young operator, stage 6: the factors of Y^{+}
+    ! Young operator, stage 5: the factors of Y^{+}
     !==================================================================
     ! Y^{+} is the reverse of Y: the order of the factors is reversed,
     ! and within each factor the permutation products come in reverse
@@ -2597,7 +2592,7 @@ CONTAINS
 
 
     !==================================================================
-    ! Young operator, stage 7: count the terms
+    ! Young operator, stage 6: count the terms
     !==================================================================
     ! A term is anything introduced by a '+' or a '-'. The total number
     ! of terms in the non-simplified operator is the product over the
@@ -2611,7 +2606,7 @@ CONTAINS
 
       j = 0
 
-      DO i = 1, Glob_YOperatorStringLength
+      DO i = 1, Glob_YOperatorStrLen
         IF ((YOpStr(k)(i:i) == '+') .OR. (YOpStr(k)(i:i) == '-')) j = j+1
       ENDDO
 
@@ -2633,7 +2628,7 @@ CONTAINS
 
 
     !==================================================================
-    ! Young operator, stage 8: expand Y and collect identical terms
+    ! Young operator, stage 7: expand Y and collect identical terms
     !==================================================================
     ! Multiplies out the factors of YOpStr into Glob_YMatr/Glob_YCoeff.
     ! The factor loop runs from NumFactY down to 1 (reversed operator
@@ -2659,7 +2654,7 @@ CONTAINS
         c1 = YOpStr(j)(i:i)
 
         ! Advance to the next token boundary
-        DO WHILE ((c1 /= 'P') .AND. (c1 /= '+') .AND. (c1 /= '-') .AND. (i < Glob_YOperatorStringLength))
+        DO WHILE ((c1 /= 'P') .AND. (c1 /= '+') .AND. (c1 /= '-') .AND. (i < Glob_YOperatorStrLen))
           i = i+1
           c1 = YOpStr(j)(i:i)
         ENDDO
@@ -2680,8 +2675,8 @@ CONTAINS
 
         DO WHILE (c1 == 'P')
 
-          READ(YOpStr(j)(i+1:i+1), *) p
-          READ(YOpStr(j)(i+2:i+2), *) q
+          p = YoungOpLabelToIndex(YOpStr(j)(i+1:i+1))
+          q = YoungOpLabelToIndex(YOpStr(j)(i+2:i+2))
           Matr2(1:n, 1:n) = Glob_Transposit(1:n, 1:n, p, q)
           Matr4(1:n, 1:n) = Matr1(1:n, 1:n)
 
@@ -2832,10 +2827,10 @@ CONTAINS
 
 
     !==================================================================
-    ! Young operator, stage 9: expand Y^{+}Y the same way
+    ! Young operator, stage 8: expand Y^{+}Y the same way
     !==================================================================
     ! Multiply the factors of YHOpStr into the matrices and coefficients
-    ! of Y that stage 8 just produced, so the accumulator starts out
+    ! of Y that stage 7 just produced, so the accumulator starts out
     ! holding Y rather than the identity.
     !
     ! The same reversal rule applies: a product of permutation OPERATORS
@@ -2864,7 +2859,7 @@ CONTAINS
         i = i+1
         c1 = YHOpStr(j)(i:i)
 
-        DO WHILE ((c1 /= 'P') .AND. (c1 /= '+') .AND. (c1 /= '-') .AND. (i < Glob_YOperatorStringLength))
+        DO WHILE ((c1 /= 'P') .AND. (c1 /= '+') .AND. (c1 /= '-') .AND. (i < Glob_YOperatorStrLen))
           i = i+1
           c1 = YHOpStr(j)(i:i)
         ENDDO
@@ -2883,8 +2878,8 @@ CONTAINS
 
         DO WHILE (c1 == 'P')
 
-          READ(YHOpStr(j)(i+1:i+1), *) p
-          READ(YHOpStr(j)(i+2:i+2), *) q
+          p = YoungOpLabelToIndex(YHOpStr(j)(i+1:i+1))
+          q = YoungOpLabelToIndex(YHOpStr(j)(i+2:i+2))
           Matr2(1:n, 1:n) = Glob_Transposit(1:n, 1:n, p, q)
           Matr4(1:n, 1:n) = Matr1(1:n, 1:n)
 
@@ -2906,7 +2901,7 @@ CONTAINS
         k = k+1
         p = i
 
-        ! Unlike stage 8 there is no special case for the first factor:
+        ! Unlike stage 7 there is no special case for the first factor:
         ! the accumulator already holds Y, so every factor multiplies it.
         IF (k == 1) THEN
           Matr3(1:n, 1:n) = Matr1(1:n, 1:n)

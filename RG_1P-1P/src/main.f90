@@ -69,8 +69,8 @@ program main
   call ProgramDataInit()
   if (Glob_ProcID==0) then
     write(*,*) ' '
-    write(*,*)'Young string L=0: ',Glob_YOperatorString0
-    write(*,*)'Young string L=1: ',Glob_YOperatorString1
+    write(*,*)'Young string L=0: ',trim(Glob_YOperatorString0)
+    write(*,*)'Young string L=1: ',trim(Glob_YOperatorString1)
   endif
 
 
